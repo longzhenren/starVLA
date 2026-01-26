@@ -1,0 +1,31 @@
+# Qwen3-VL GR00T Model Configuration
+# Pretrained: StarVLA/Qwen3VL-GR00T-Bridge-RT-1
+# Usage: python train.py model=qwen3_gr00t
+
+name: QwenGR00T
+
+# Pretrained checkpoint (HuggingFace)
+pretrained_checkpoint: StarVLA/Qwen3VL-GR00T-Bridge-RT-1
+
+qwenvl:
+  # Qwen3-VL base (NOT Qwen2.5-VL)
+  base_vlm: Qwen/Qwen3-VL-4B-Instruct
+  vlm_type: qwen3
+  attn_implementation: flash_attention_2
+  vl_hidden_dim: 3584    # Qwen3-VL-4B hidden size
+
+action_model:
+  action_model_type: FlowMatching
+  hidden_dim: 3584       # Match VLM hidden size
+  action_query_num: 64
+  use_pro_version: true
+  use_proprio: true
+  phase: Training
+  
+  # Flow-matching specific
+  fm_num_steps: 10
+  fm_sigma_min: 0.001
+  
+  # Diffusion config
+  diffusion_model_cfg:
+    cross_attention_dim: 3584

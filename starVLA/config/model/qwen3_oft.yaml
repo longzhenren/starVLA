@@ -1,0 +1,27 @@
+# Qwen3-VL OFT Model Configuration
+# Pretrained: StarVLA/Qwen3VL-OFT-Bridge-RT-1
+# Usage: python train.py model=qwen3_oft
+
+name: QwenOFT
+
+# Pretrained checkpoint (HuggingFace)
+pretrained_checkpoint: StarVLA/Qwen3VL-OFT-Bridge-RT-1
+
+qwenvl:
+  # Qwen3-VL base (NOT Qwen2.5-VL)
+  base_vlm: Qwen/Qwen3-VL-4B-Instruct
+  vlm_type: qwen3
+  attn_implementation: flash_attention_2
+  vl_hidden_dim: 3584    # Qwen3-VL-4B hidden size
+
+action_model:
+  action_model_type: MLP
+  hidden_dim: 3584       # Match VLM hidden size
+  action_query_num: 64
+  use_pro_version: false
+  use_proprio: true
+  phase: Training
+  
+  # MLP specific
+  mlp_hidden_layers: 2
+  mlp_activation: gelu
