@@ -1,0 +1,27 @@
+# LoRA Configuration - Default (Parameter-Efficient Fine-Tuning)
+# Usage: python train.py lora=default
+
+use_lora: true
+lora_r: 16                # LoRA rank (higher = more capacity, more compute)
+lora_alpha: 32            # LoRA alpha (scaling = alpha/r)
+lora_dropout: 0.05        # Dropout probability
+
+# Target modules for LoRA
+target_modules:
+  - q_proj                # Query projection
+  - k_proj                # Key projection
+  - v_proj                # Value projection
+  - o_proj                # Output projection
+  - gate_proj             # MLP gate
+  - up_proj               # MLP up
+  - down_proj             # MLP down
+
+# Modules to train fully (not LoRA)
+modules_to_save:
+  - action_model          # Action head always full training
+  - projector             # Projector always full training
+
+bias: none                # none, all, lora_only
+use_8bit: false           # 8-bit quantization
+use_4bit: false           # 4-bit quantization (QLoRA)
+gradient_checkpointing: true

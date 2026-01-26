@@ -1,0 +1,191 @@
+# UAV-VLA Hydra Configuration
+# Copyright 2026 UAV-VLA Embodied AI Laboratory
+#
+# Usage:
+#   python -m starVLA.training.train_uav_vla_hydra
+#   python -m starVLA.training.train_uav_vla_hydra model=oft data=uav_pv lora=default
+#   python -m starVLA.training.train_uav_vla_hydra --multirun model=gr00t,oft
+
+# ============================================================================
+# Hydra Defaults - Modular Configuration
+# ============================================================================
+defaults:
+  - model: gr00t           # Model: gr00t, oft
+  - data: uav_pva          # Data: uav_p, uav_pv, uav_pva
+  - lora: default          # LoRA: default, disabled, qlora
+  - loss: balanced         # Loss: minimal, balanced, physics_heavy
+  - metrics: default       # Metrics: default
+  - _self_
+
+# ============================================================================
+# Run Configuration - Auto-generated descriptive run_id
+# Format: {model}_{data_mode}_{lora_mode}_{loss}_{timestamp}
+# ============================================================================
+# LoRA mode string for run_id
+lora_mode_str: ${oc.decode:${oc.select:lora.use_lora,lora,sft}}
+run_id: ${model.name}_${data.input_mode}_${lora_mode_str}_${loss_type}_${now:%Y%m%d_%H%M%S}
+run_root_dir: outputs/uav_vla
+seed: 42
+is_debug: false
+
+# Loss type identifier (set in loss configs)
+loss_type: balanced
+
+# ============================================================================
+# Logging & Tracking
+# ============================================================================
+trackers: [jsonl, wandb]
+wandb_entity: uav-vla-lab
+wandb_project: uav-trajectory-prediction
+wandb_tags:
+  - ${model.name}
+  - ${data.input_mode}
+  - ${lora_mode_str}
+  - ${loss_type}
+
+# ============================================================================
+# Framework Configuration (merged from model config)
+# ============================================================================
+framework:
+  name: ${model.name}
+  qwenvl: ${model.qwenvl}
+  action_model:
+    action_model_type: ${model.action_model.action_model_type}
+    hidden_dim: ${model.action_model.hidden_dim}
+    action_dim: ${data.action_dim}
+    state_dim: ${data.state_dim}
+    action_query_num: ${model.action_model.action_query_num}
+    use_pro_version: ${model.action_model.use_pro_version}
+    use_proprio: ${model.action_model.use_proprio}
+    phase: ${model.action_model.phase}
+    num_actions_chunk: ${data.horizon}
+
+# ============================================================================
+# Dataset Configuration (merged from data config)
+# ============================================================================
+datasets:
+  vla_data:
+    dataset_type: ${data.dataset_type}
+    data_root_dir: ${data.data_root_dir}
+    per_device_batch_size: ${data.per_device_batch_size}
+    num_workers: ${data.num_workers}
+    input_mode: ${data.input_mode}
+    output_mode: ${data.output_mode}
+    instr_type: ${data.instr_type}
+    horizon: ${data.horizon}
+    dt: ${data.dt}
+    include_yaw: ${data.include_yaw}
+    normalize: ${data.normalize}
+    normalize_mode: ${data.normalize_mode}
+    image_size: ${data.image_size}
+    skip_empty_images: ${data.skip_empty_images}
+    cache_images: ${data.cache_images}
+    train_ratio: ${data.train_ratio}
+
+# ============================================================================
+# Trainer Configuration
+# ============================================================================
+trainer:
+  # Training schedule
+  epochs: 100
+  max_train_steps: 50000
+  num_warmup_steps: 2000
+
+  # Checkpointing - Enhanced for LoRA
+  save_interval: 2000
+  eval_interval: 100
+  logging_frequency: 10
+  save_total_limit: 5           # Keep last N checkpoints
+  save_best_only: false         # Also save periodic checkpoints
+  save_lora_only: true          # Save only LoRA weights (smaller files)
+  save_merged_model: false      # Optionally save merged full model
+
+  # Learning rate
+  learning_rate:
+    base: 1e-04
+    qwen_vl_interface: 1e-05
+    action_model: 1e-04
+
+  # Scheduler
+  lr_scheduler_type: cosine_with_min_lr
+  scheduler_specific_kwargs:
+    min_lr: 1e-06
+
+  # Regularization
+  gradient_clipping: 1.0
+  gradient_accumulation_steps: 2
+  max_grad_norm: 1.0
+  weight_decay: 0.01
+
+  # Freeze
+  freeze_modules: ''
+
+  # Loss scale
+  loss_scale:
+    vla: 1.0
+
+  # Optimizer
+  optimizer:
+    name: AdamW
+    betas: [0.9, 0.95]
+    eps: 1e-08
+    weight_decay: 1e-04
+
+  # Checkpointing
+  pretrained_checkpoint: null
+  is_resume: false
+  resume_from_checkpoint: null  # Path to resume checkpoint
+  enable_gradient_checkpointing: true
+  enable_mixed_precision_training: true
+
+# ============================================================================
+# Loss Configuration (merged from loss config)
+# ============================================================================
+loss_config:
+  output_mode: ${data.output_mode}
+  dt: ${data.dt}
+  enable_base: ${loss.enable_base}
+  enable_rmse: ${loss.enable_rmse}
+  enable_endpoint: ${loss.enable_endpoint}
+  enable_smoothness: ${loss.enable_smoothness}
+  enable_jerk: ${loss.enable_jerk}
+  enable_physics: ${loss.enable_physics}
+  enable_directional: ${loss.enable_directional}
+  lambda_base: ${loss.lambda_base}
+  lambda_rmse: ${loss.lambda_rmse}
+  lambda_endpoint: ${loss.lambda_endpoint}
+  lambda_smoothness: ${loss.lambda_smoothness}
+  lambda_jerk: ${loss.lambda_jerk}
+  lambda_physics: ${loss.lambda_physics}
+  lambda_directional: ${loss.lambda_directional}
+  base_loss_type: ${loss.base_loss_type}
+  huber_delta: ${loss.huber_delta}
+  w_pos: ${loss.w_pos}
+  w_vel: ${loss.w_vel}
+  w_acc: ${loss.w_acc}
+  w_yaw: ${loss.w_yaw}
+
+# ============================================================================
+# Metrics Configuration (merged from metrics config)
+# ============================================================================
+metrics_config:
+  primary_metric: ${metrics.primary_metric}
+  primary_metric_mode: ${metrics.primary_metric_mode}
+  compute_dtw: ${metrics.compute_dtw}
+  compute_ndtw: ${metrics.compute_ndtw}
+  compute_ate: ${metrics.compute_ate}
+  compute_fde: ${metrics.compute_fde}
+  ndtw_threshold: ${metrics.ndtw_threshold}
+
+# ============================================================================
+# Hydra Configuration
+# ============================================================================
+hydra:
+  mode: RUN
+  run:
+    dir: ${run_root_dir}/${run_id}
+  sweep:
+    dir: ${run_root_dir}/multirun
+    subdir: ${hydra.job.override_dirname}
+  job:
+    chdir: false

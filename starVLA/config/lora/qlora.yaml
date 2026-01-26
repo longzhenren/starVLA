@@ -1,0 +1,26 @@
+# QLoRA Configuration - 4-bit Quantized LoRA
+# Usage: python train.py lora=qlora
+# Requires: bitsandbytes
+
+use_lora: true
+lora_r: 32                # Higher rank for QLoRA
+lora_alpha: 64            
+lora_dropout: 0.1
+
+target_modules:
+  - q_proj
+  - k_proj
+  - v_proj
+  - o_proj
+  - gate_proj
+  - up_proj
+  - down_proj
+
+modules_to_save:
+  - action_model
+  - projector
+
+bias: none
+use_8bit: false
+use_4bit: true            # Enable 4-bit quantization
+gradient_checkpointing: true

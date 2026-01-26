@@ -1,0 +1,15 @@
+# LoRA Disabled - Full Supervised Fine-Tuning (SFT)
+# Usage: python train.py lora=disabled
+
+use_lora: false
+lora_r: 0
+lora_alpha: 0
+lora_dropout: 0.0
+
+target_modules: []
+modules_to_save: []
+
+bias: none
+use_8bit: false
+use_4bit: false
+gradient_checkpointing: true

@@ -1,0 +1,30 @@
+# Loss Configuration - Physics Heavy (Physically Plausible Trajectories)
+loss_type: physics_heavy
+# Usage: python train.py loss=physics_heavy
+
+enable_base: true
+enable_rmse: true
+enable_endpoint: true
+enable_smoothness: true
+enable_jerk: true
+enable_physics: true
+enable_directional: true
+
+lambda_base: 1.0
+lambda_rmse: 0.2
+lambda_endpoint: 0.8
+lambda_smoothness: 0.3
+lambda_jerk: 0.2
+lambda_physics: 0.8       # High physics weight
+lambda_directional: 0.3
+
+base_loss_type: huber
+huber_delta: 0.5          # Smaller delta for robustness
+
+w_pos: 1.0
+w_vel: 0.8
+w_acc: 0.5
+w_yaw: 0.5
+
+physics_position_weight: 1.5
+physics_velocity_weight: 1.2

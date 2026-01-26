@@ -1,0 +1,35 @@
+# Loss Configuration - Balanced (Recommended)
+loss_type: balanced
+# Usage: python train.py loss=balanced
+
+# Enable/disable loss components
+enable_base: true
+enable_rmse: false
+enable_endpoint: true
+enable_smoothness: true
+enable_jerk: false
+enable_physics: true
+enable_directional: true
+
+# Loss weights (lambda values)
+lambda_base: 1.0          # Base regression loss
+lambda_rmse: 0.1          # RMSE loss
+lambda_endpoint: 0.5      # Final position accuracy
+lambda_smoothness: 0.1    # Trajectory smoothness
+lambda_jerk: 0.05         # Jerk minimization
+lambda_physics: 0.3       # Physics consistency (p = p + v*dt + 0.5*a*dt^2)
+lambda_directional: 0.2   # Directional intent (cosine similarity)
+
+# Base loss configuration
+base_loss_type: huber     # huber, l1, mse
+huber_delta: 1.0
+
+# Component weights for multi-dimensional base loss
+w_pos: 1.0                # Position weight
+w_vel: 0.5                # Velocity weight
+w_acc: 0.3                # Acceleration weight
+w_yaw: 0.5                # Yaw weight (if include_yaw=true)
+
+# Physics consistency
+physics_position_weight: 1.0
+physics_velocity_weight: 1.0

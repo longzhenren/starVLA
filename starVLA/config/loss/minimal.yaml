@@ -1,0 +1,30 @@
+# Loss Configuration - Minimal (Fast Training)
+loss_type: minimal
+# Usage: python train.py loss=minimal
+
+enable_base: true
+enable_rmse: false
+enable_endpoint: true
+enable_smoothness: false
+enable_jerk: false
+enable_physics: false
+enable_directional: false
+
+lambda_base: 1.0
+lambda_rmse: 0.0
+lambda_endpoint: 0.5
+lambda_smoothness: 0.0
+lambda_jerk: 0.0
+lambda_physics: 0.0
+lambda_directional: 0.0
+
+base_loss_type: huber
+huber_delta: 1.0
+
+w_pos: 1.0
+w_vel: 0.5
+w_acc: 0.3
+w_yaw: 0.5
+
+physics_position_weight: 1.0
+physics_velocity_weight: 1.0

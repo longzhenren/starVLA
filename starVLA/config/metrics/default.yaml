@@ -1,0 +1,19 @@
+# Metrics Configuration
+# Usage: python train.py metrics=default
+
+# Primary metric for checkpoint selection
+primary_metric: ndtw_mean   # ndtw_mean, dtw_mean, ate_mean, fde_mean
+primary_metric_mode: max    # max (for NDTW), min (for DTW/ATE/FDE)
+
+# Metrics to compute
+compute_dtw: true           # Dynamic Time Warping
+compute_ndtw: true          # Normalized DTW (0-1, higher is better)
+compute_ate: true           # Absolute Trajectory Error
+compute_fde: true           # Final Displacement Error
+
+# NDTW threshold
+ndtw_threshold: 3.0
+
+# Evaluation frequency
+eval_on_train: false        # Evaluate on training set
+eval_batch_limit: 50        # Max batches for evaluation

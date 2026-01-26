@@ -1,0 +1,173 @@
+# Copyright 2026 UAV-VLA Embodied AI Laboratory
+# Hydra Experiment Configurations
+
+# ============================================================================
+# Experiment Matrix for UAV-VLA
+# ============================================================================
+# Usage:
+#   Single run:    python -m starVLA.training.train_uav_vla --config_yaml configs/uav_vla.yaml
+#   Multirun:      python -m starVLA.training.train_uav_vla --multirun model=gr00t,oft mode=lora,sft
+# ============================================================================
+
+defaults:
+  - uav_vla
+  - _self_
+
+# ============================================================================
+# Model Variants
+# ============================================================================
+# Override with: model=gr00t or model=oft
+
+model:
+  gr00t:
+    framework:
+      name: QwenGR00T
+      action_model:
+        action_model_type: FlowMatching
+
+  oft:
+    framework:
+      name: QwenOFT
+      action_model:
+        action_model_type: MLP
+
+# ============================================================================
+# Training Mode Variants
+# ============================================================================
+# Override with: mode=lora or mode=sft
+
+mode:
+  lora:
+    training_mode: lora
+    lora:
+      use_lora: true
+      lora_r: 16
+      lora_alpha: 32
+
+  sft:
+    training_mode: sft
+    lora:
+      use_lora: false
+
+# ============================================================================
+# Output Mode Variants
+# ============================================================================
+# Override with: output=pv or output=pva
+
+output:
+  pv:
+    datasets:
+      vla_data:
+        input_mode: PV
+        output_mode: PV
+    framework:
+      action_model:
+        action_dim: 6
+        state_dim: 6
+    loss:
+      output_mode: PV
+
+  pva:
+    datasets:
+      vla_data:
+        input_mode: PVA
+        output_mode: PVA
+    framework:
+      action_model:
+        action_dim: 9
+        state_dim: 9
+    loss:
+      output_mode: PVA
+
+# ============================================================================
+# Instruction Type Variants
+# ============================================================================
+# Override with: instr=raw or instr=unified
+
+instr:
+  raw:
+    datasets:
+      vla_data:
+        instr_type: raw
+
+  unified:
+    datasets:
+      vla_data:
+        instr_type: unified
+
+# ============================================================================
+# Predefined Experiment Configurations
+# ============================================================================
+
+experiments:
+  # exp001: GR00T + PVA + LoRA + unified
+  exp001:
+    run_id: exp001_gr00t_pva_lora
+    framework:
+      name: QwenGR00T
+    training_mode: lora
+    datasets:
+      vla_data:
+        output_mode: PVA
+        instr_type: unified
+
+  # exp002: GR00T + PVA + SFT + unified
+  exp002:
+    run_id: exp002_gr00t_pva_sft
+    framework:
+      name: QwenGR00T
+    training_mode: sft
+    datasets:
+      vla_data:
+        output_mode: PVA
+        instr_type: unified
+
+  # exp003: GR00T + PV + LoRA + unified
+  exp003:
+    run_id: exp003_gr00t_pv_lora
+    framework:
+      name: QwenGR00T
+    training_mode: lora
+    datasets:
+      vla_data:
+        input_mode: PV
+        output_mode: PV
+    framework:
+      action_model:
+        action_dim: 6
+        state_dim: 6
+
+  # exp004: OFT + PVA + LoRA + unified
+  exp004:
+    run_id: exp004_oft_pva_lora
+    framework:
+      name: QwenOFT
+    training_mode: lora
+    datasets:
+      vla_data:
+        output_mode: PVA
+        instr_type: unified
+
+  # exp005: GR00T + PVA + LoRA + raw instructions
+  exp005:
+    run_id: exp005_gr00t_pva_lora_raw
+    framework:
+      name: QwenGR00T
+    training_mode: lora
+    datasets:
+      vla_data:
+        output_mode: PVA
+        instr_type: raw
+
+# ============================================================================
+# Hydra Configuration
+# ============================================================================
+hydra:
+  mode: RUN
+  run:
+    dir: outputs/${run_id}
+  sweep:
+    dir: outputs/multirun/${now:%Y-%m-%d_%H-%M-%S}
+    subdir: ${run_id}
+  job:
+    chdir: false

@@ -1,0 +1,204 @@
+# UAV-VLA Training Configuration
+# Copyright 2026 UAV-VLA Embodied AI Laboratory
+
+# ============================================================================
+# Run Configuration
+# ============================================================================
+run_id: uav_vla_exp001
+run_root_dir: outputs/uav_vla
+seed: 42
+trackers: [jsonl, wandb]
+wandb_entity: uav-vla-lab
+wandb_project: uav-trajectory-prediction
+is_debug: false
+
+# ============================================================================
+# Model Framework
+# ============================================================================
+framework:
+  name: QwenGR00T  # Options: QwenGR00T, QwenOFT
+  qwenvl:
+    base_vlm: Qwen/Qwen2.5-VL-3B-Instruct
+    attn_implementation: flash_attention_2
+    vl_hidden_dim: 2048
+  action_model:
+    action_model_type: FlowMatching  # FlowMatching for GR00T, MLP for OFT
+    hidden_dim: 2048
+    action_dim: 9          # PVA: 9, PV: 6, P: 3
+    state_dim: 9           # PVA: 9, PV: 6, P: 3
+    action_query_num: 64
+    use_pro_version: true
+    use_proprio: true      # Use proprioceptive state
+    phase: Training
+    num_actions_chunk: 10  # Horizon = 10
+
+# ============================================================================
+# Data Configuration
+# ============================================================================
+datasets:
+  vla_data:
+    dataset_py: uav_datasets    # Use UAV dataset loader
+    data_root_dir: data         # Symlink to UAV data
+    data_mix: uav_trajectory
+    per_device_batch_size: 8
+    num_workers: 4
+
+    # UAV-specific data config
+    input_mode: PVA             # State input mode: P, PV, PVA
+    output_mode: PVA            # Action output mode: P, PV, PVA
+    instr_type: unified         # Instruction type: raw, unified
+    horizon: 10                 # Prediction horizon
+    dt: 0.2                     # Time step (5Hz)
+    include_yaw: false          # Include relative yaw
+    normalize: true             # Normalize states/actions
+    normalize_mode: minmax      # Normalization: minmax, zscore
+    image_size: [224, 224]      # Image resolution
+    skip_empty_images: false    # Don't skip samples without images
+    cache_images: false         # Cache images in memory
+    train_ratio: 0.9            # Train/val split
+
+# ============================================================================
+# Training Mode (LoRA vs SFT)
+# ============================================================================
+training_mode: lora  # Options: lora, sft
+
+lora:
+  use_lora: true
+  lora_r: 16                    # LoRA rank
+  lora_alpha: 32                # LoRA alpha
+  lora_dropout: 0.05            # Dropout
+  target_modules:               # Modules to apply LoRA
+    - q_proj
+    - k_proj
+    - v_proj
+    - o_proj
+    - gate_proj
+    - up_proj
+    - down_proj
+  modules_to_save:              # Modules to train fully
+    - action_model
+    - projector
+  bias: none                    # Bias training: none, all, lora_only
+  use_8bit: false
+  use_4bit: false
+  gradient_checkpointing: true
+
+# ============================================================================
+# Trainer Configuration
+# ============================================================================
+trainer:
+  # Training schedule
+  epochs: 100
+  max_train_steps: 50000
+  num_warmup_steps: 2000
+
+  # Checkpointing
+  save_interval: 2000
+  eval_interval: 100
+  logging_frequency: 10
+
+  # Learning rate configuration
+  learning_rate:
+    base: 1e-04               # Base LR for action model
+    qwen_vl_interface: 1e-05  # Lower LR for VLM (with LoRA)
+    action_model: 1e-04       # Higher LR for action head
+
+  # Scheduler
+  lr_scheduler_type: cosine_with_min_lr
+  scheduler_specific_kwargs:
+    min_lr: 1e-06
+
+  # Regularization
+  gradient_clipping: 1.0
+  gradient_accumulation_steps: 2
+  max_grad_norm: 1.0
+  weight_decay: 0.01
+
+  # Freeze modules (empty = train all except as specified by LoRA)
+  freeze_modules: ''
+
+  # Loss weights
+  loss_scale:
+    vla: 1.0
+
+  # Optimizer
+  optimizer:
+    name: AdamW
+    betas: [0.9, 0.95]
+    eps: 1e-08
+    weight_decay: 1e-04
+
+  # Checkpointing
+  pretrained_checkpoint: null
+  is_resume: false
+  enable_gradient_checkpointing: true
+  enable_mixed_precision_training: true
+
+# ============================================================================
+# Loss Configuration
+# ============================================================================
+loss:
+  output_mode: PVA              # Must match datasets.vla_data.output_mode
+  dt: 0.2                       # Must match datasets.vla_data.dt
+
+  # Enable/disable losses
+  enable_base: true
+  enable_rmse: false
+  enable_endpoint: true
+  enable_smoothness: true
+  enable_jerk: false
+  enable_physics: true
+  enable_directional: true
+
+  # Loss weights (lambda values)
+  lambda_base: 1.0
+  lambda_rmse: 0.1
+  lambda_endpoint: 0.5
+  lambda_smoothness: 0.1
+  lambda_jerk: 0.05
+  lambda_physics: 0.3
+  lambda_directional: 0.2
+
+  # Base loss configuration
+  base_loss_type: huber         # huber, l1, mse
+  huber_delta: 1.0
+
+  # Component weights for base loss
+  w_pos: 1.0
+  w_vel: 0.5
+  w_acc: 0.3
+  w_yaw: 0.5
+
+  # Physics consistency weights
+  physics_position_weight: 1.0
+  physics_velocity_weight: 1.0
+
+# ============================================================================
+# Metrics Configuration
+# ============================================================================
+metrics:
+  # Primary metric for best checkpoint selection
+  primary_metric: ndtw_mean     # Options: ndtw_mean, dtw_mean, ate_mean, fde_mean
+  primary_metric_mode: max      # max for NDTW (higher is better), min for others
+
+  # Metrics to compute
+  compute_dtw: true
+  compute_ndtw: true
+  compute_ate: true
+  compute_fde: true
+
+  # NDTW threshold
+  ndtw_threshold: 3.0
+
+# ============================================================================
+# Experiment Variants (for Hydra multirun)
+# ============================================================================
+# Use with: python train.py --multirun model=qwen3-gr00t,qwen3-oft
+defaults:
+  - _self_
+
+hydra:
+  mode: RUN
+  sweep:
+    dir: outputs/${run_id}
+    subdir: ${hydra.job.override_dirname}

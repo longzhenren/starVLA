@@ -1,0 +1,21 @@
+# GR00T Model Configuration (Flow-Matching Action Head)
+# Usage: python train.py model=gr00t
+
+name: QwenGR00T
+
+qwenvl:
+  base_vlm: Qwen/Qwen2.5-VL-3B-Instruct
+  attn_implementation: flash_attention_2
+  vl_hidden_dim: 2048
+
+action_model:
+  action_model_type: FlowMatching
+  hidden_dim: 2048
+  action_query_num: 64
+  use_pro_version: true
+  use_proprio: true
+  phase: Training
+  
+  # Flow-matching specific
+  fm_num_steps: 10
+  fm_sigma_min: 0.001
