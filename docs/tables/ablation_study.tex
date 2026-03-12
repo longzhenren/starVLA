@@ -1,0 +1,18 @@
+% Ablation Study Table
+\begin{table}[t]
+\centering
+\caption{\textbf{Ablation Study.} Impact of physics-aware loss components.}
+\label{tab:ablation}
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Configuration} & \textbf{NDTW} $\uparrow$ & \textbf{ATE (m)} $\downarrow$ & \textbf{FDE (m)} $\downarrow$ & \textbf{$\Delta$ NDTW} \\
+\midrule
+Full (All losses) & \textit{pending} & - & - & - \\
+w/o Endpoint & 0.0000 & 0.00 & 0.00 & +0.0000 \\
+w/o Smoothness & 0.0000 & 0.00 & 0.00 & +0.0000 \\
+w/o Physics & 0.0000 & 0.00 & 0.00 & +0.0000 \\
+w/o Directional & \textit{pending} & - & - & - \\
+Base only (Huber) & 0.0000 & 0.00 & 0.00 & +0.0000 \\
+\bottomrule
+\end{tabular}
+\end{table}

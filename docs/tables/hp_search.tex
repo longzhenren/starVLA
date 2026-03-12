@@ -1,0 +1,17 @@
+% Hyperparameter Search Table
+\begin{table}[t]
+\centering
+\caption{\textbf{Hyperparameter Search Results.} Top-5 configurations.}
+\label{tab:hp_search}
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{Rank} & \textbf{lr\_base} & \textbf{lr\_vlm} & \textbf{Warmup} & \textbf{Diff Steps} & \textbf{NDTW} & \textbf{Std} \\
+\midrule
+1 & 5e-05 & 5e-06 & 200 & 8 & 0.7193 & 0.139 \\
+2 & 1e-04 & 1e-05 & 200 & 4 & 0.7184 & 0.136 \\
+3 & 1e-04 & 5e-06 & 200 & 8 & 0.7149 & 0.137 \\
+4 & 5e-05 & 1e-05 & 200 & 4 & 0.7094 & 0.138 \\
+5 & 1e-04 & 1e-05 & 200 & 8 & 0.7085 & 0.132 \\
+\bottomrule
+\end{tabular}
+\end{table}

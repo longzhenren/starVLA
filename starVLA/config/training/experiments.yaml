@@ -1,173 +1,210 @@
-# Copyright 2026 UAV-VLA Embodied AI Laboratory
-# Hydra Experiment Configurations
-
-# ============================================================================
-# Experiment Matrix for UAV-VLA
-# ============================================================================
+# UAV-VLA Experiment Matrix Configuration
+# Copyright 2026 UAV-VLA Amur@BUAA-ColaLAB
+#
 # Usage:
-#   Single run:    python -m starVLA.training.train_uav_vla --config_yaml configs/uav_vla.yaml
-#   Multirun:      python -m starVLA.training.train_uav_vla --multirun model=gr00t,oft mode=lora,sft
-# ============================================================================
+#   python scripts/run_all_experiments.py --config starVLA/config/training/experiments.yaml
+#   python scripts/run_all_experiments.py --config starVLA/config/training/experiments.yaml --priority 1
+#   python scripts/run_all_experiments.py --config starVLA/config/training/experiments.yaml --only E1_GR00T_LoRA,B6_base_only
 
+# Global defaults applied to all experiments unless overridden
 defaults:
-  - uav_vla
-  - _self_
+  run_root_dir: outputs/ablation
+  max_train_steps: 5000
+  seed: 42
 
-# ============================================================================
-# Model Variants
-# ============================================================================
-# Override with: model=gr00t or model=oft
-
-model:
-  gr00t:
-    framework:
-      name: QwenGR00T
-      action_model:
-        action_model_type: FlowMatching
-
-  oft:
-    framework:
-      name: QwenOFT
-      action_model:
-        action_model_type: MLP
-
-# ============================================================================
-# Training Mode Variants
-# ============================================================================
-# Override with: mode=lora or mode=sft
-
-mode:
-  lora:
-    training_mode: lora
-    lora:
-      use_lora: true
-      lora_r: 16
-      lora_alpha: 32
-
-  sft:
-    training_mode: sft
-    lora:
-      use_lora: false
-
-# ============================================================================
-# Output Mode Variants
-# ============================================================================
-# Override with: output=pv or output=pva
-
-output:
-  pv:
-    datasets:
-      vla_data:
-        input_mode: PV
-        output_mode: PV
-    framework:
-      action_model:
-        action_dim: 6
-        state_dim: 6
-    loss:
-      output_mode: PV
-
-  pva:
-    datasets:
-      vla_data:
-        input_mode: PVA
-        output_mode: PVA
-    framework:
-      action_model:
-        action_dim: 9
-        state_dim: 9
-    loss:
-      output_mode: PVA
-
-# ============================================================================
-# Instruction Type Variants
-# ============================================================================
-# Override with: instr=raw or instr=unified
-
-instr:
-  raw:
-    datasets:
-      vla_data:
-        instr_type: raw
-
-  unified:
-    datasets:
-      vla_data:
-        instr_type: unified
-
-# ============================================================================
-# Predefined Experiment Configurations
-# ============================================================================
-
+# ============================================================
+# Main Experiments (E1-E4)
+# ============================================================
 experiments:
-  # exp001: GR00T + PVA + LoRA + unified
-  exp001:
-    run_id: exp001_gr00t_pva_lora
-    framework:
-      name: QwenGR00T
-    training_mode: lora
-    datasets:
-      vla_data:
-        output_mode: PVA
-        instr_type: unified
 
-  # exp002: GR00T + PVA + SFT + unified
-  exp002:
-    run_id: exp002_gr00t_pva_sft
-    framework:
-      name: QwenGR00T
-    training_mode: sft
-    datasets:
-      vla_data:
-        output_mode: PVA
-        instr_type: unified
+  # --- E1: GR00T + LoRA (Baseline) ---
+  - id: E1_GR00T_LoRA
+    priority: 1
+    category: main
+    description: "Baseline: FlowMatching action head with LoRA"
+    base_config: starVLA/config/training/uav_vla_hf.yaml
+    overrides:
+      run_id: E1_GR00T_LoRA
+      run_root_dir: outputs/ablation
+      framework.name: QwenGR00T
+      framework.action_model.action_model_type: FlowMatching
+      training_mode: lora
+      trainer.learning_rate.qwen_vl_interface: 1e-05
+      trainer.learning_rate.action_model: 1e-04
+      datasets.vla_data.per_device_batch_size: 8
+      trainer.gradient_accumulation_steps: 4
 
-  # exp003: GR00T + PV + LoRA + unified
-  exp003:
-    run_id: exp003_gr00t_pv_lora
-    framework:
-      name: QwenGR00T
-    training_mode: lora
-    datasets:
-      vla_data:
-        input_mode: PV
-        output_mode: PV
-    framework:
-      action_model:
-        action_dim: 6
-        state_dim: 6
+  # --- E2: OFT + LoRA ---
+  - id: E2_OFT_LoRA
+    priority: 1
+    category: main
+    description: "OFT: MLP L1 regression action head with LoRA"
+    base_config: starVLA/config/training/uav_vla_oft.yaml
+    overrides:
+      run_id: E2_OFT_LoRA
+      run_root_dir: outputs/ablation
+      framework.name: QwenOFT
+      framework.action_model.action_model_type: MLP
+      training_mode: lora
+      trainer.learning_rate.qwen_vl_interface: 5e-06
+      trainer.learning_rate.action_model: 5e-04
+      datasets.vla_data.per_device_batch_size: 8
+      trainer.gradient_accumulation_steps: 2
 
-  # exp004: OFT + PVA + LoRA + unified
-  exp004:
-    run_id: exp004_oft_pva_lora
-    framework:
-      name: QwenOFT
-    training_mode: lora
-    datasets:
-      vla_data:
-        output_mode: PVA
-        instr_type: unified
+  # --- E3: GR00T + SFT ---
+  - id: E3_GR00T_SFT
+    priority: 3
+    category: main
+    description: "GR00T with full SFT (no LoRA)"
+    base_config: starVLA/config/training/uav_vla_hf.yaml
+    overrides:
+      run_id: E3_GR00T_SFT
+      run_root_dir: outputs/ablation
+      framework.name: QwenGR00T
+      training_mode: sft
+      lora.use_lora: false
+      trainer.learning_rate.base: 5e-06
+      trainer.learning_rate.qwen_vl_interface: 5e-06
+      trainer.learning_rate.action_model: 5e-05
+      datasets.vla_data.per_device_batch_size: 8
+      trainer.gradient_accumulation_steps: 4
 
-  # exp005: GR00T + PVA + LoRA + raw instructions
-  exp005:
-    run_id: exp005_gr00t_pva_lora_raw
-    framework:
-      name: QwenGR00T
-    training_mode: lora
-    datasets:
-      vla_data:
-        output_mode: PVA
-        instr_type: raw
+  # --- E4: OFT + SFT ---
+  - id: E4_OFT_SFT
+    priority: 3
+    category: main
+    description: "OFT with full SFT (no LoRA)"
+    base_config: starVLA/config/training/uav_vla_oft.yaml
+    overrides:
+      run_id: E4_OFT_SFT
+      run_root_dir: outputs/ablation
+      framework.name: QwenOFT
+      training_mode: sft
+      lora.use_lora: false
+      trainer.learning_rate.base: 5e-06
+      trainer.learning_rate.qwen_vl_interface: 5e-06
+      trainer.learning_rate.action_model: 5e-05
+      datasets.vla_data.per_device_batch_size: 8
+      trainer.gradient_accumulation_steps: 2
 
-# ============================================================================
-# Hydra Configuration
-# ============================================================================
-hydra:
-  mode: RUN
-  run:
-    dir: outputs/${run_id}
-  sweep:
-    dir: outputs/multirun/${now:%Y-%m-%d_%H-%M-%S}
-    subdir: ${run_id}
-  job:
-    chdir: false
+  # ============================================================
+  # Ablation B: Loss Function (fixed QwenGR00T + LoRA)
+  # B0 = E1 (full loss, already defined above)
+  # ============================================================
+
+  - id: B1_no_endpoint
+    priority: 2
+    category: ablation_loss
+    description: "Ablation: Remove endpoint loss"
+    base_config: starVLA/config/training/uav_vla_hf.yaml
+    overrides:
+      run_id: B1_no_endpoint
+      run_root_dir: outputs/ablation
+      loss.enable_endpoint: false
+
+  - id: B2_no_smoothness
+    priority: 2
+    category: ablation_loss
+    description: "Ablation: Remove smoothness loss"
+    base_config: starVLA/config/training/uav_vla_hf.yaml
+    overrides:
+      run_id: B2_no_smoothness
+      run_root_dir: outputs/ablation
+      loss.enable_smoothness: false
+
+  - id: B3_no_physics
+    priority: 2
+    category: ablation_loss
+    description: "Ablation: Remove physics consistency loss"
+    base_config: starVLA/config/training/uav_vla_hf.yaml
+    overrides:
+      run_id: B3_no_physics
+      run_root_dir: outputs/ablation
+      loss.enable_physics: false
+
+  - id: B4_l1_base
+    priority: 3
+    category: ablation_loss
+    description: "Ablation: Replace Huber with L1 base loss"
+    base_config: starVLA/config/training/uav_vla_hf.yaml
+    overrides:
+      run_id: B4_l1_base
+      run_root_dir: outputs/ablation
+      loss.base_loss_type: l1
+
+  - id: B5_mse_base
+    priority: 3
+    category: ablation_loss
+    description: "Ablation: Replace Huber with MSE base loss"
+    base_config: starVLA/config/training/uav_vla_hf.yaml
+    overrides:
+      run_id: B5_mse_base
+      run_root_dir: outputs/ablation
+      loss.base_loss_type: mse
+
+  - id: B6_base_only
+    priority: 1
+    category: ablation_loss
+    description: "Ablation: Base loss only (minimal config)"
+    base_config: starVLA/config/training/uav_vla_hf.yaml
+    overrides:
+      run_id: B6_base_only
+      run_root_dir: outputs/ablation
+      loss.enable_endpoint: false
+      loss.enable_smoothness: false
+      loss.enable_physics: false
+
+  # ============================================================
+  # Ablation C: LoRA Parameters (fixed QwenGR00T + FlowMatching)
+  # C0 = E1 (default LoRA r=8, alpha=16)
+  # ============================================================
+
+  - id: C1_lora_r4
+    priority: 3
+    category: ablation_lora
+    description: "Ablation: LoRA rank=4, alpha=8"
+    base_config: starVLA/config/training/uav_vla_hf.yaml
+    overrides:
+      run_id: C1_lora_r4
+      run_root_dir: outputs/ablation
+      lora.lora_r: 4
+      lora.lora_alpha: 8
+
+  - id: C2_lora_r16
+    priority: 3
+    category: ablation_lora
+    description: "Ablation: LoRA rank=16, alpha=32"
+    base_config: starVLA/config/training/uav_vla_hf.yaml
+    overrides:
+      run_id: C2_lora_r16
+      run_root_dir: outputs/ablation
+      lora.lora_r: 16
+      lora.lora_alpha: 32
+
+  - id: C3_lora_r32
+    priority: 3
+    category: ablation_lora
+    description: "Ablation: LoRA rank=32, alpha=64"
+    base_config: starVLA/config/training/uav_vla_hf.yaml
+    overrides:
+      run_id: C3_lora_r32
+      run_root_dir: outputs/ablation
+      lora.lora_r: 32
+      lora.lora_alpha: 64
+
+  # ============================================================
+  # Ablation D: Training Strategy
+  # D0 = E1 (LoRA, VLM trainable via LoRA)
+  # D1 = E3 (SFT, VLM fully trainable)
+  # ============================================================
+
+  - id: D2_freeze_vlm
+    priority: 2
+    category: ablation_strategy
+    description: "Ablation: Freeze VLM, only train action head"
+    base_config: starVLA/config/training/uav_vla_hf.yaml
+    overrides:
+      run_id: D2_freeze_vlm
+      run_root_dir: outputs/ablation
+      training_mode: lora
+      trainer.learning_rate.qwen_vl_interface: 0.0

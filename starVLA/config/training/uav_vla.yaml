@@ -1,5 +1,5 @@
 # UAV-VLA Training Configuration
-# Copyright 2026 UAV-VLA Embodied AI Laboratory
+# Copyright 2026 UAV-VLA Amur@BUAA-ColaLAB
 
 # ============================================================================
 # Run Configuration
@@ -44,11 +44,11 @@ datasets:
     num_workers: 4
 
     # UAV-specific data config
-    input_mode: PVA             # State input mode: P, PV, PVA
-    output_mode: PVA            # Action output mode: P, PV, PVA
+    input_mode: PWVA             # State input mode: P, PV, PVA
+    output_mode: PWVA            # Action output mode: P, PV, PVA
     instr_type: unified         # Instruction type: raw, unified
     horizon: 10                 # Prediction horizon
-    dt: 0.2                     # Time step (5Hz)
+    dt: 0.1                     # Time step (5Hz)
     include_yaw: false          # Include relative yaw
     normalize: true             # Normalize states/actions
     normalize_mode: minmax      # Normalization: minmax, zscore
@@ -88,7 +88,7 @@ lora:
 # ============================================================================
 trainer:
   # Training schedule
-  epochs: 100
+  epochs: 10
   max_train_steps: 50000
   num_warmup_steps: 2000
 
@@ -133,13 +133,13 @@ trainer:
   is_resume: false
   enable_gradient_checkpointing: true
   enable_mixed_precision_training: true
-
+  save_optimizer_state: false
 # ============================================================================
 # Loss Configuration
 # ============================================================================
 loss:
-  output_mode: PVA              # Must match datasets.vla_data.output_mode
-  dt: 0.2                       # Must match datasets.vla_data.dt
+  output_mode: PWVA              # Must match datasets.vla_data.output_mode
+  dt: 0.1                       # Must match datasets.vla_data.dt
 
   # Enable/disable losses
   enable_base: true
@@ -154,7 +154,7 @@ loss:
   lambda_base: 1.0
   lambda_rmse: 0.1
   lambda_endpoint: 0.5
-  lambda_smoothness: 0.1
+  lambda_smoothness: 0.2
   lambda_jerk: 0.05
   lambda_physics: 0.3
   lambda_directional: 0.2

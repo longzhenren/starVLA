@@ -1,7 +1,7 @@
 #!/bin/bash
 # ============================================================================
 # UAV-VLA Training Script
-# Copyright 2026 UAV-VLA Embodied AI Laboratory
+# Copyright 2026 UAV-VLA Amur@BUAA-ColaLAB
 # ============================================================================
 #
 # Run ID Format: {model}_{data_mode}_{lora|sft}_{loss}_{timestamp}

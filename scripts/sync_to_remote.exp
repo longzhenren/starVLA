@@ -1,0 +1,38 @@
+#!/usr/bin/expect -f
+# 自动化传输脚本 - 传输starVLA到远程机器
+# Usage: ./sync_to_remote.exp <source_dir> <target_host> <target_path> <password>
+
+set timeout -1
+set source_dir [lindex $argv 0]
+set target_host [lindex $argv 1]
+set target_path [lindex $argv 2]
+set password [lindex $argv 3]
+
+# 创建目标目录
+spawn ssh -o StrictHostKeyChecking=no $target_host "mkdir -p $target_path"
+expect {
+    "password:" {
+        send "$password\r"
+        expect eof
+    }
+    eof
+}
+
+# 传输文件
+puts "\n=== 开始传输: $source_dir -> $target_host:$target_path ===\n"
+spawn rsync -avz --progress \
+    --exclude='__pycache__/' \
+    --exclude='*.pyc' \
+    --exclude='.git/' \
+    --exclude='*.log' \
+    $source_dir/ $target_host:$target_path/
+
+expect {
+    "password:" {
+        send "$password\r"
+        expect eof
+    }
+    eof
+}
+
+puts "\n=== 传输完成 ===\n"

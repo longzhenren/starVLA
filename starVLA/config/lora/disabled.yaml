@@ -1,6 +1,7 @@
 # LoRA Disabled - Full Supervised Fine-Tuning (SFT)
 # Usage: python train.py lora=disabled
 
+mode_str: sft               # Mode identifier for run_id
 use_lora: false
 lora_r: 0
 lora_alpha: 0

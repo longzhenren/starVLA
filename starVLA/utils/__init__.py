@@ -1,4 +1,4 @@
-# Copyright 2026 UAV-VLA Embodied AI Laboratory
+# Copyright 2026 UAV-VLA Amur@BUAA-ColaLAB
 # Utilities module
 
 from .visualization import (

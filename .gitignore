@@ -222,3 +222,42 @@ starVLA/dataloader/gr00t_lerobot/datasets_temp.py
 MUJOCO_LOG.TXT
 examples/MultiRobot/*
 data
+
+# ============================================
+# UAV-VLA Project Specific
+# ============================================
+
+# Local archive (not tracked)
+archive/
+
+# Training outputs and checkpoints
+outputs/
+checkpoints/
+wandb/
+
+# Large data files
+*.tar
+*.tar.gz
+*.parquet
+
+# Logs
+logs/
+px4_logs/
+*.log
+
+# Evaluation results (generated, not source)
+eval_system/results/
+eval_system/benchmark_output/
+
+# Cache
+hf_cache/
+
+# Paper drafts (archived in separate branch)
+paper/
+paper-template-Latest/
+
+# Environment files
+environment_full.yml
+
+# Temporary files
+*.bak

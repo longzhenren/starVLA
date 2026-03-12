@@ -2,6 +2,7 @@
 # Usage: python train.py lora=qlora
 # Requires: bitsandbytes
 
+mode_str: qlora             # Mode identifier for run_id
 use_lora: true
 lora_r: 32                # Higher rank for QLoRA
 lora_alpha: 64            

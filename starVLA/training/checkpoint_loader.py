@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright 2026 UAV-VLA Embodied AI Laboratory
+# Copyright 2026 UAV-VLA Amur@BUAA-ColaLAB
 # Checkpoint Loading Utilities for Pretrained Models
 
 """

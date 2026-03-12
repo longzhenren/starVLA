@@ -34,7 +34,25 @@ LOG_CONFIG = {
     },
     "root": {"level": "INFO", "handlers": ["console"]},
 }
-logging.config.dictConfig(LOG_CONFIG)
+
+# Initialize logging configuration (delayed to avoid import-time errors)
+_logging_initialized = False
+
+def _init_logging():
+    """Initialize logging configuration if not already done."""
+    global _logging_initialized
+    if not _logging_initialized:
+        try:
+            logging.config.dictConfig(LOG_CONFIG)
+            _logging_initialized = True
+        except Exception as e:
+            # Fallback to basic logging if rich is not available
+            logging.basicConfig(
+                level=logging.INFO,
+                format="| >> %(message)s",
+                datefmt="%m/%d [%H:%M:%S]"
+            )
+            _logging_initialized = True
 
 
 # === Custom Contextual Logging Logic ===
@@ -49,6 +67,7 @@ class ContextAdapter(LoggerAdapter):
 class DistributedOverwatch:
     def __init__(self, name: str) -> None:
         """Initializer for an Overwatch object that wraps logging & `accelerate.PartialState`."""
+        _init_logging()  # Initialize logging when creating overwatch instance
         from accelerate import PartialState
 
         # Note that PartialState is always safe to initialize regardless of `accelerate launch` or `torchrun`
@@ -97,6 +116,7 @@ class DistributedOverwatch:
 class PureOverwatch:
     def __init__(self, name: str) -> None:
         """Initializer for an Overwatch object that just wraps logging."""
+        _init_logging()  # Initialize logging when creating overwatch instance
         self.logger = ContextAdapter(logging.getLogger(name), extra={})
 
         # Logger Delegation

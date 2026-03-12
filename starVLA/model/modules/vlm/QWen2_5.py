@@ -1,6 +1,31 @@
 # Copyright 2025 starVLA community. All rights reserved.
-# Licensed under the MIT License, Version 1.0 (the "License"); 
+# Licensed under the MIT License, Version 1.0 (the "License");
 # Implemented by [Jinhui YE / HKUST University] in [2025].
+
+"""
+Qwen2.5-VL 视觉语言模型接口封装
+
+Lightweight wrapper around Qwen2.5-VL (Qwen2_5_VLForConditionalGeneration).
+
+本模块封装了 Qwen2.5-VL 多模态大模型, 提供统一的前向推理和输入构建接口。
+作为 VLA 框架 (如 Qwen_GR00T) 的视觉语言理解骨干网络。
+
+主要功能 / Main Features:
+    - _QWen_VL_Interface: 封装 Qwen2.5-VL 模型加载、前向推理、生成
+    - build_qwenvl_inputs(): 将 PIL 图像 + 文本指令构建为模型输入
+    - forward(): 前向传播, 输出 hidden_states 供下游 ActionHead 使用
+
+数据流 / Data Flow:
+    images: [B, [PIL Images]] + instructions: [B, str]
+      → build_qwenvl_inputs() → BatchFeature {input_ids, attention_mask, pixel_values}
+      → forward() → CausalLMOutputWithPast (含 hidden_states [B, T, H])
+      → 下游 ActionHead (FlowMatching/MLP) 使用 hidden_states 生成动作
+"""
+
+# CRITICAL: Set HF_HUB_OFFLINE=1 BEFORE any transformers imports to prevent network access
+# This prevents tokenizer's _patch_mistral_regex from calling model_info() which requires network
+import os
+os.environ['HF_HUB_OFFLINE'] = '1'
 
 import torch
 import transformers
@@ -20,17 +45,32 @@ from accelerate.logging import get_logger
 
 logger = get_logger(__name__)
 
-IGNORE_INDEX = -100
-IMAGE_TOKEN_INDEX = 151655
-VIDEO_TOKEN_INDEX = 151656
+IGNORE_INDEX = -100          # 标签中需要忽略的 token 索引 (不计入损失)
+IMAGE_TOKEN_INDEX = 151655   # Qwen 词表中 <image> 特殊 token 的 ID
+VIDEO_TOKEN_INDEX = 151656   # Qwen 词表中 <video> 特殊 token 的 ID
 DEFAULT_IMAGE_TOKEN = "<image>"
 DEFAULT_VIDEO_TOKEN = "<video>"
 
-_ACTION_TOKEN_MIN = 151665 # how can we know this range?
-_ACTION_TOKEN_MAX = 153712 # here only for fast_tokenizer, see starVLA/model/modules/vlm/tools/add_qwen_special_tokens/README.md
+_ACTION_TOKEN_MIN = 151665 # 动作 token 的最小 ID (用于 OFT 模式的 action tokenization)
+_ACTION_TOKEN_MAX = 153712 # 动作 token 的最大 ID, 仅适用于 fast_tokenizer, 详见 starVLA/model/modules/vlm/tools/add_qwen_special_tokens/README.md
 
 
 import torch.nn as nn
+
+
+def _ensure_torch_compiler_api() -> None:
+    """
+    Backward-compat for older torch versions (<2.3) that don't expose
+    torch.compiler.is_compiling, required by recent transformers image processors.
+    """
+    if not hasattr(torch, "compiler"):
+        class _CompilerCompat:
+            @staticmethod
+            def is_compiling() -> bool:
+                return False
+        torch.compiler = _CompilerCompat()  # type: ignore[attr-defined]
+    elif not hasattr(torch.compiler, "is_compiling"):
+        torch.compiler.is_compiling = staticmethod(lambda: False)  # type: ignore[attr-defined]
 
 
 class _QWen_VL_Interface(nn.Module):
@@ -51,54 +91,65 @@ class _QWen_VL_Interface(nn.Module):
 
     def __init__(self, config: Optional[dict] = None, **kwargs):
         """
+        初始化 Qwen2.5-VL 接口封装。加载预训练模型和处理器。
+
         Initialize the Qwen2.5-VL wrapper.
 
+        初始化流程 / Init Flow:
+            1. 从配置中读取模型 ID (如 "Qwen/Qwen2.5-VL-3B-Instruct") 和注意力实现方式
+            2. 调用 from_pretrained 加载预训练 Qwen2.5-VL 权重 (自动选择 bfloat16)
+            3. 加载 AutoProcessor (分词器 + 视觉处理器), 设置左填充 (left padding)
+            4. 设置 hidden_size 和 model_type 属性以兼容 PEFT/LoRA
+
         Parameters:
-            config (dict | Any | None):
-                Expected to expose a nested attribute/namespace `framework.get("qwenvl", {})`
-                where:
-                    framework.qwenvl.base_vlm (str): HuggingFace model id or local path.
-                Optional expected structure (illustrative):
-                    config.framework.get("qwenvl", {}) -> {
-                        "base_vlm": "Qwen/Qwen2.5-VL-3B-Instruct"
-                    }
-                    config.datasets.vla_data.get("CoT_prompt", str) may be used later in build_qwenvl_inputs.
-            **kwargs:
-                Ignored currently; placeholder for future extension (e.g., override device_map, dtype).
+            config: 全局配置对象, 需包含 config.framework.qwenvl.base_vlm (模型路径)
+            **kwargs: 保留参数, 用于未来扩展
 
-        Side Effects:
-            - Downloads / loads pretrained Qwen2.5-VL weights (unless cached).
-            - Instantiates AutoProcessor and enforces left padding (required for some FlashAttention paths).
-
-        Attributes Set:
-            self.model (Qwen2_5_VLForConditionalGeneration)
-            self.processor (AutoProcessor)
-            self.config (original config reference)
-
-        Notes:
-            - device_map='cuda' is passed to from_pretrained (single or multi-GPU depending on HF accelerate mapping).
-            - torch_dtype='auto' lets HF decide best available (prefers bfloat16 on supported hardware).
-            - tokenizer padding_side forced to 'left' (important for generation + KV caching alignment).
+        设置的属性 / Attributes Set:
+            self.model: Qwen2_5_VLForConditionalGeneration — 预训练视觉语言模型
+            self.processor: AutoProcessor — 分词器 + 图像处理器
+            self.config: 模型配置 (指向 model.config, 用于 PEFT 兼容)
+            self.training_config: 训练配置 (原始 config 引用)
         """
         super().__init__()
 
+        # 从配置中读取 VLM 模型参数
         qwenvl_config = config.framework.get("qwenvl", {})
-        model_id = qwenvl_config.get("base_vlm", "Qwen/Qwen2.5-VL-3B-Instruct")
+        model_id = qwenvl_config.get("base_vlm", "Qwen/Qwen2.5-VL-3B-Instruct")  # 预训练模型路径
+        attn_impl = qwenvl_config.get("attn_implementation", "sdpa")  # 注意力实现: sdpa/flash_attention_2
 
+        # 加载预训练 Qwen2.5-VL 模型 (torch_dtype="auto" 自动选择 bfloat16)
         model = Qwen2_5_VLForConditionalGeneration.from_pretrained(
             model_id,
-            attn_implementation="flash_attention_2",
+            attn_implementation=attn_impl,
             torch_dtype="auto",
+            local_files_only=True,  # Use local cache only, no network access
         )
-        processor = AutoProcessor.from_pretrained(model_id)
-        processor.tokenizer.padding_side = "left"
+        # 加载处理器 (分词器 + 视觉预处理), 设置左填充以兼容 KV cache 对齐
+        # NOTE: Use Qwen2VLProcessor directly instead of AutoProcessor to avoid processor_config.json issue
+        # NOTE: HF_HUB_OFFLINE=1 is set at module level to prevent tokenizer network access
+        from transformers import Qwen2VLProcessor
+        processor = Qwen2VLProcessor.from_pretrained(model_id, local_files_only=True)
+        processor.tokenizer.padding_side = "left"  # 左填充: 生成时 KV cache 对齐所必需
 
         self.model = model
+        # 将 hidden_size 从嵌套的 text_config 提升到顶层, 方便下游 ActionHead 读取
+        self.model.config.hidden_size = self.model.config.text_config.hidden_size
+        # 添加 model_type 属性以确保 PEFT/LoRA 兼容性
+        if not hasattr(self.model.config, 'model_type'):
+            self.model.config.model_type = "qwen2_vl"
         self.processor = processor
-        self.config = config
+        # 训练配置和模型配置分开存储 — self.config 指向模型配置以兼容 PEFT
+        self.training_config = config       # 完整训练配置 (含数据集、损失等设置)
+        self.config = self.model.config     # 模型配置 (PEFT 需要通过 self.config 访问)
+        _ensure_torch_compiler_api()
 
-        self._ACTION_TOKEN_MIN = _ACTION_TOKEN_MIN
-        self._ACTION_TOKEN_MAX = _ACTION_TOKEN_MAX
+        self._ACTION_TOKEN_MIN = _ACTION_TOKEN_MIN  # 动作 token ID 范围下界
+        self._ACTION_TOKEN_MAX = _ACTION_TOKEN_MAX  # 动作 token ID 范围上界
+
+    def prepare_inputs_for_generation(self, *args, **kwargs):
+        """Forward prepare_inputs_for_generation to the underlying model for PEFT compatibility."""
+        return self.model.prepare_inputs_for_generation(*args, **kwargs)
 
     def forward(
         self,
@@ -116,41 +167,42 @@ class _QWen_VL_Interface(nn.Module):
         **kwargs,
     ) -> CausalLMOutputWithPast:
         """
+        前向传播 — 委托给底层 Qwen2.5-VL 骨干网络。
+
         Forward pass delegating to underlying Qwen2.5-VL backbone.
 
-        Args:
-            input_ids (LongTensor | None): [B, T] token ids (mutually exclusive with inputs_embeds).
-            attention_mask (Tensor | None): [B, T], 1 = attend, 0 = masked.
-            pixel_values (FloatTensor | None): Vision batch (model-specific preprocessed shape).
-            labels (LongTensor | None): [B, T] LM targets; ignored positions = -100 (IGNORE_INDEX).
-            image_grid_thw (FloatTensor | None): Optional tiling metadata (e.g., [B, 3] for temporal/height/width splits).
-            inputs_embeds (FloatTensor | None): [B, T, D] alternative embedding input.
-            past_key_values (List[FloatTensor] | None): Cached KV states for incremental decoding.
-            use_cache (bool | None): If True, returns updated past_key_values.
-            output_attentions (bool): Whether to include attention maps.
-            output_hidden_states (bool): Must be True if downstream modules consume hidden states.
-            return_dict (bool): Return HF dataclass if True; else tuple.
-            **kwargs: Extra args forwarded to underlying model.
+        张量形状 / Tensor Shapes:
+            input_ids:       [B, T] — token 序列 (B=batch, T=序列长度)
+            attention_mask:  [B, T] — 注意力掩码, 1=参与注意力, 0=被遮蔽
+            pixel_values:    视觉特征 (模型特定格式, 经过 processor 预处理)
+            labels:          [B, T] — 语言模型训练标签, -100 位置不计入损失
+            image_grid_thw:  [N, 3] — 图像分块元数据 (temporal/height/width)
+            inputs_embeds:   [B, T, D] — 替代 input_ids 的嵌入输入
 
-        Returns:
-            CausalLMOutputWithPast | tuple: HF-standard structure (logits, past_key_values, hidden_states, etc.).
+        输出 / Output:
+            CausalLMOutputWithPast, 包含:
+                - logits: [B, T, V] — 词表上的 logit 分布 (V=词表大小)
+                - hidden_states: tuple of [B, T, H] — 每层的隐藏状态
+                  (output_hidden_states=True 时可用, H=hidden_size)
+                - past_key_values: KV cache (用于增量解码)
 
-        Notes:
-            - Autocast(bfloat16) used for efficiency.
-            - padding_side already set to 'left' in tokenizer at init.
-            - Hidden states required for auxiliary alignment or feature extraction modules.
+        注意:
+            - 使用 bfloat16 混合精度自动转换
+            - output_hidden_states 默认为 True, 下游 ActionHead 需要 hidden_states
+            - hidden_states[-1] 即最后一层的输出, 形状 [B, T, H]
         """
 
+        # 使用 bfloat16 混合精度进行前向传播
         with torch.autocast("cuda", dtype=torch.bfloat16):
             outputs = self.model(
-                input_ids=input_ids,
-                attention_mask=attention_mask,
-                pixel_values=pixel_values,
-                image_grid_thw=image_grid_thw,
-                labels=labels,
+                input_ids=input_ids,           # token ID 序列 [B, T]
+                attention_mask=attention_mask,  # 注意力掩码 [B, T]
+                pixel_values=pixel_values,      # 视觉特征 (preprocessed)
+                image_grid_thw=image_grid_thw,  # 图像分块信息
+                labels=labels,                  # 语言模型标签 [B, T]
                 use_cache=use_cache,
                 output_attentions=output_attentions,
-                output_hidden_states=output_hidden_states,
+                output_hidden_states=output_hidden_states,  # 必须为 True 以获取 hidden_states
                 return_dict=return_dict,
                 past_key_values=past_key_values,
                 inputs_embeds=inputs_embeds,
@@ -177,7 +229,7 @@ class _QWen_VL_Interface(nn.Module):
             )
         return generation_output
 
-    def build_qwenvl_inputs(self, images, instructions, solutions=None, **kwargs):
+    def build_qwenvl_inputs(self, images, instructions, solutions=None, system_prompts=None, **kwargs):
         """
         Construct and tokenize multimodal chat-style inputs for Qwen2.5-VL (batched).
 
@@ -238,58 +290,80 @@ class _QWen_VL_Interface(nn.Module):
 
         """
 
-        # Create messages: one message per sample
+        # 构建多模态聊天消息: 每个样本一条消息
         messages = []
         assert len(images) == len(instructions), "Images and instructions must have the same length"
-        for imgs, instruction in zip(images, instructions):
-            content = [{"type": "image", "image": img} for img in imgs]
+        if system_prompts is not None and len(system_prompts) != len(instructions):
+            raise ValueError("system_prompts must have the same length as instructions")
 
-            if "CoT_prompt" in self.config.datasets.vla_data:  # If using a grounding prompt to task
-                CoT_prompt = self.config.datasets.vla_data.get("CoT_prompt", "")
+        for idx, (imgs, instruction) in enumerate(zip(images, instructions)):
+            # 将每张 PIL 图像包装为 {"type": "image", "image": PIL.Image} 格式
+            # 如果图像是Tensor，转换回PIL Image
+            pil_imgs = []
+            for img in imgs:
+                if isinstance(img, torch.Tensor):
+                    # 转换Tensor到PIL Image
+                    import torchvision.transforms.functional as TF
+                    pil_imgs.append(TF.to_pil_image(img))
+                else:
+                    pil_imgs.append(img)
+            content = [{"type": "image", "image": img} for img in pil_imgs]
+
+            # 若配置中定义了 CoT (链式思考) 提示模板, 将指令嵌入模板
+            if "CoT_prompt" in self.training_config.datasets.vla_data:
+                CoT_prompt = self.training_config.datasets.vla_data.get("CoT_prompt", "")
                 prompt = CoT_prompt.replace("{instruction}", instruction)
             else:
                 prompt = instruction
 
+            # 添加文本提示到消息内容
             content.append({"type": "text", "text": prompt})
-            msg = [{"role": "user", "content": content}]
+            msg = []
+            if system_prompts is not None and system_prompts[idx]:
+                msg.append({"role": "system", "content": [{"type": "text", "text": str(system_prompts[idx])}]})
+            msg.append({"role": "user", "content": content})
 
+            # 若提供了 solutions (OFT 模式), 添加 assistant 回复
             if solutions is not None:
                 solution = solutions[len(messages)]
                 msg.append({"role": "assistant", "content": [{"type": "text", "text": solution}]})
             messages.append(msg)
 
-        # Prepare text prompts using processor
-        # default process is json --> message --> texts --> input_ids
+        # 应用 chat_template 将消息转换为文本格式 → 分词
+        # 流程: JSON messages → chat_template → texts → tokenizer → input_ids
         texts = [self.processor.apply_chat_template(m, tokenize=False, add_generation_prompt=True) for m in messages]
 
-        # image_inputs = list of PIL
+        # 从消息中提取视觉输入 (PIL 图像列表)
         image_inputs, video_inputs = process_vision_info(messages)
+        # 统一分词 + 视觉处理 → BatchFeature {input_ids: [B, T], attention_mask: [B, T], pixel_values: ...}
         batch_input = self.processor(text=texts, images=image_inputs, videos=video_inputs, padding=True, return_tensors="pt")
 
 
-        # if solutions, mask out the non solution tokens in labels --> @JinhuiYE can we mask out system prompt?
+        # 若提供了 solutions (OFT 模式), 需要构建标签并遮蔽非动作 token
         if solutions is not None:
-            action_token_min = _ACTION_TOKEN_MIN # how can we know this range? --> we has other way for this, but is slower see qwenhelix branch
-            action_token_max = _ACTION_TOKEN_MAX # here only for fast_tokenizer, see starVLA/model/modules/vlm/tools/add_qwen_special_tokens/README.md
-            labels = batch_input['input_ids'].clone()
-            # For each sequence in the batch, find the first occurrence of an action token.
+            action_token_min = _ACTION_TOKEN_MIN  # 动作 token ID 下界
+            action_token_max = _ACTION_TOKEN_MAX  # 动作 token ID 上界
+            labels = batch_input['input_ids'].clone()  # 复制 input_ids 作为标签 [B, T]
+            # 逐序列查找第一个动作 token, 将其之前的所有 token 标记为 IGNORE_INDEX (-100)
             for i in range(labels.size(0)):
-                seq = labels[i]
-                # Create a mask for tokens within the action token range.
+                seq = labels[i]  # 单条序列 [T]
+                # 创建动作 token 范围内的掩码
                 mask_seq = (seq >= action_token_min) & (seq <= action_token_max)
                 nonzero_indices = torch.nonzero(mask_seq, as_tuple=False)
                 if nonzero_indices.numel() > 0:
                     first_action_index = nonzero_indices[0].item()
-                    # Mask out all tokens before the first action token.
+                    # 遮蔽第一个动作 token 之前的所有 token (系统提示、用户输入等)
                     seq[:first_action_index] = IGNORE_INDEX
                 else:
-                    # If no action token is found, mask the entire sequence.
+                    # 未找到动作 token, 遮蔽整个序列 (不计入损失)
                     seq[:] = IGNORE_INDEX
                     RuntimeWarning (f"action token are on in yout tokenizer, plz see starVLA/model/modules/vlm/tools/add_qwen_special_tokens/README.md.")
-            
-            labels[labels == self.processor.tokenizer.pad_token_id] = -100 ## mask out pad tokens as well
-            batch_input['labels'] = labels
 
+            # 同时遮蔽 pad token, 不计入损失
+            labels[labels == self.processor.tokenizer.pad_token_id] = -100
+            batch_input['labels'] = labels  # 添加标签到 BatchFeature
+
+        # 将所有张量移至模型所在设备 (GPU)
         return batch_input.to(self.model.device)
 
 

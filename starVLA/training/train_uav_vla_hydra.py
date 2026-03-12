@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright 2026 UAV-VLA Embodied AI Laboratory
+# Copyright 2026 UAV-VLA Amur@BUAA-ColaLAB
 # Hydra-based UAV-VLA Training Entry Point
 
 """
@@ -28,6 +28,7 @@ from typing import Any, Dict, Optional
 import hydra
 from omegaconf import DictConfig, OmegaConf
 import torch
+from accelerate import Accelerator
 
 # Setup logging
 logging.basicConfig(
@@ -46,12 +47,19 @@ def setup_environment():
 def validate_config(cfg: DictConfig) -> None:
     """Validate configuration consistency."""
     # Check action_dim matches output_mode
-    mode_dims = {"P": 3, "PV": 6, "PVA": 9}
+    mode_dims = {
+        "P": 3,      # Position only
+        "PV": 6,     # Position + Velocity
+        "PVA": 9,    # Position + Velocity + Acceleration
+        "PW": 6,     # Position delta + Waypoint (orientation delta)
+        "PWVA": 12,  # Position delta + Waypoint + Velocity + Acceleration
+    }
     expected_dim = mode_dims.get(cfg.datasets.vla_data.output_mode, 9)
-    
-    if cfg.data.include_yaw:
+
+    # Only add yaw dimension for P/PV/PVA modes, not for PW/PWVA (already includes full orientation)
+    if cfg.datasets.vla_data.include_yaw and cfg.datasets.vla_data.output_mode not in ["PW", "PWVA"]:
         expected_dim += 1
-    
+
     actual_dim = cfg.framework.action_model.action_dim
     if actual_dim != expected_dim:
         logger.warning(
@@ -69,7 +77,7 @@ def print_config_summary(cfg: DictConfig) -> None:
     logger.info(f"Model: {cfg.framework.name}")
     logger.info(f"Data Mode: {cfg.datasets.vla_data.input_mode} -> {cfg.datasets.vla_data.output_mode}")
     logger.info(f"LoRA: {cfg.lora.use_lora} (r={cfg.lora.lora_r})")
-    logger.info(f"Loss: base={cfg.loss_config.enable_base}, physics={cfg.loss_config.enable_physics}")
+    logger.info(f"Loss: base={cfg.loss.enable_base}, physics={cfg.loss.enable_physics}")
     logger.info(f"Seed: {cfg.seed}")
     logger.info(f"Output: {cfg.run_root_dir}/{cfg.run_id}")
     logger.info("=" * 60)
@@ -112,14 +120,18 @@ def main(cfg: DictConfig) -> Optional[float]:
     )
     from starVLA.model.framework import build_framework
     from starVLA.dataloader.uav import get_uav_dataset, build_uav_dataloader
-    from starVLA.losses import LossManager, LossConfig
-    from starVLA.metrics import TrajectoryMetrics
+    from starVLA.training.train_uav_vla import UAVVLATrainer, setup_optimizer_and_scheduler
     
     # Setup directories
     output_dir = Path(cfg.run_root_dir) / cfg.run_id
     output_dir.mkdir(parents=True, exist_ok=True)
     checkpoints_dir = output_dir / "checkpoints"
     checkpoints_dir.mkdir(exist_ok=True)
+
+    # Set output_dir in config for trainer (disable struct mode to allow adding new keys)
+    OmegaConf.set_struct(cfg, False)
+    cfg.output_dir = str(output_dir)
+    OmegaConf.set_struct(cfg, True)
     
     # Save config
     config_path = output_dir / "config.yaml"
@@ -133,7 +145,7 @@ def main(cfg: DictConfig) -> Optional[float]:
     
     # Build model
     logger.info("Building model...")
-    model = build_framework(cfg_dict)
+    model = build_framework(cfg)
     
     # Apply LoRA if enabled
     if cfg.lora.use_lora:
@@ -143,59 +155,51 @@ def main(cfg: DictConfig) -> Optional[float]:
     
     # Build dataset and dataloader
     logger.info("Building dataset...")
-    train_dataset, val_dataset = get_uav_dataset(
-        data_root=cfg.datasets.vla_data.data_root_dir,
-        input_mode=cfg.datasets.vla_data.input_mode,
-        output_mode=cfg.datasets.vla_data.output_mode,
-        horizon=cfg.datasets.vla_data.horizon,
-        dt=cfg.datasets.vla_data.dt,
-        instr_type=cfg.datasets.vla_data.instr_type,
-        normalize=cfg.datasets.vla_data.normalize,
-        train_ratio=cfg.datasets.vla_data.train_ratio,
-    )
-    
+    # Convert OmegaConf to dict for dataset creation
+    data_cfg_dict = OmegaConf.to_container(cfg.datasets.vla_data, resolve=True)
+
     train_dataloader = build_uav_dataloader(
-        train_dataset,
+        data_cfg=data_cfg_dict,
+        mode="train",
         batch_size=cfg.datasets.vla_data.per_device_batch_size,
         num_workers=cfg.datasets.vla_data.num_workers,
         shuffle=True,
     )
-    
+
     val_dataloader = build_uav_dataloader(
-        val_dataset,
+        data_cfg=data_cfg_dict,
+        mode="val",
         batch_size=cfg.datasets.vla_data.per_device_batch_size,
         num_workers=cfg.datasets.vla_data.num_workers,
         shuffle=False,
     )
-    
-    # Build loss manager
-    logger.info("Building loss manager...")
-    loss_manager = LossManager(
-        output_mode=cfg.loss_config.output_mode,
-        dt=cfg.loss_config.dt,
-        config=LossConfig(**OmegaConf.to_container(cfg.loss_config)),
-    )
-    
-    # Build metrics
-    metrics = TrajectoryMetrics(
-        ndtw_threshold=cfg.metrics_config.ndtw_threshold,
-    )
-    
-    # Import and run trainer
-    logger.info("Starting training...")
-    from starVLA.training.train_uav_vla import UAVVLATrainer
-    
+
+    # Create Accelerator for distributed training
+    logger.info("Initializing Accelerator...")
+    accelerator = Accelerator()
+
+    # Setup optimizer and learning rate scheduler
+    logger.info("Setting up optimizer and scheduler...")
+    optimizer, lr_scheduler = setup_optimizer_and_scheduler(model, cfg)
+
+    # Create trainer instance
+    logger.info("Creating trainer...")
     trainer = UAVVLATrainer(
-        cfg=cfg_dict,
+        cfg=cfg,
         model=model,
         train_dataloader=train_dataloader,
         val_dataloader=val_dataloader,
-        loss_manager=loss_manager,
-        metrics=metrics,
-        output_dir=output_dir,
+        optimizer=optimizer,
+        lr_scheduler=lr_scheduler,
+        accelerator=accelerator,
     )
-    
+
+    # Prepare training (LoRA injection, module freezing, distributed wrapping, WandB init)
+    logger.info("Preparing training...")
+    trainer.prepare_training()
+
     # Train
+    logger.info("Starting training loop...")
     best_metric = trainer.train()
     
     logger.info(f"Training complete. Best {cfg.metrics_config.primary_metric}: {best_metric:.4f}")

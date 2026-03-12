@@ -1,4 +1,4 @@
-# Copyright 2026 UAV-VLA Embodied AI Laboratory
+# Copyright 2026 UAV-VLA Amur@BUAA-ColaLAB
 # Trajectory Visualization for WandB and Local Plots
 
 """
@@ -245,17 +245,17 @@ def plot_error_over_horizon(
 def plot_component_errors(
     pred: np.ndarray,
     target: np.ndarray,
-    output_mode: str = "PVA",
+    output_mode: str = "PWVA",
     title: str = "Per-Component RMSE",
     figsize: Tuple[int, int] = (12, 6),
 ) -> plt.Figure:
     """
-    Plot per-component RMSE (position, velocity, acceleration).
+    Plot per-component RMSE (position, attitude, velocity, acceleration).
 
     Args:
         pred: Predicted trajectory [B, T, D]
         target: Ground truth trajectory [B, T, D]
-        output_mode: Output mode (P, PV, PVA)
+        output_mode: Output mode (PW, PWVA)
         title: Plot title
         figsize: Figure size
 
@@ -271,6 +271,9 @@ def plot_component_errors(
 
     if "P" in output_mode:
         components.append(("Position (m)", (offset, offset + 3)))
+        offset += 3
+    if "W" in output_mode:
+        components.append(("Attitude (rad)", (offset, offset + 3)))
         offset += 3
     if "V" in output_mode:
         components.append(("Velocity (m/s)", (offset, offset + 3)))
@@ -389,7 +392,7 @@ class TrajectoryVisualizer:
 
     def __init__(
         self,
-        output_mode: str = "PVA",
+        output_mode: str = "PWVA",
         log_interval: int = 100,
         num_samples: int = 4,
         save_local: bool = False,
@@ -399,7 +402,7 @@ class TrajectoryVisualizer:
         Initialize visualizer.
 
         Args:
-            output_mode: Output mode (P, PV, PVA)
+            output_mode: Output mode (PW, PWVA)
             log_interval: Steps between visualizations
             num_samples: Number of samples to visualize
             save_local: Save figures locally

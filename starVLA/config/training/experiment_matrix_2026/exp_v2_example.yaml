@@ -1,0 +1,233 @@
+# UAV-VLA V2 Configuration with History Actions Support
+# Experiment: Qwen3-2B + GR00T + PWVA + History(K=4) + Horizon(H=16)
+
+experiment:
+  name: "exp_v2_qwen3_2b_groot_pwva_h4"
+  version: "v2.0"
+  description: "Qwen3-2B with history actions (K=4, H=16) and temporal integration"
+  output_dir: "/shared-nvme/zhangzhibo/exp_v2_qwen3_2b_groot_pwva_h4"
+
+# Model configuration
+model:
+  name: "QwenGR00T"
+
+  qwenvl:
+    model_id: "Qwen/Qwen3-VL-2B-Instruct"
+    freeze_vision_tower: false
+    freeze_language_model: false
+    use_flash_attention: true
+
+  action_model:
+    action_model_type: "gr00t"
+    hidden_dim: 1536
+    action_dim: 12  # PWVA: 3(pos) + 3(att) + 3(vel) + 3(acc)
+    state_dim: 12   # Same as action_dim
+    action_horizon: 16  # Increased from 10 to 16
+
+    # Flow-matching configuration
+    num_inference_timesteps: 8
+    repeated_diffusion_steps: 5
+    use_proprio: true
+
+    # Action window configuration
+    future_action_window_size: 16
+    past_action_window_size: 0
+    action_query_num: 16
+
+  # History actions configuration (NEW)
+  history_window: 4
+  use_history_projection: false
+  projection_dim: null
+
+# Data configuration
+data:
+  dataset_type: "hf_uav_v2"  # Use V2 dataset loader
+  data_root_dir: "/root/shared-nvme/zhangzhibo/uav-flow3"
+
+  # Batch configuration
+  per_device_batch_size: 8
+  num_workers: 16
+  streaming: true
+  shuffle_trajectories: true
+
+  # Temporal configuration (NEW)
+  horizon: 16  # Prediction horizon H
+  history_window: 4  # Historical action window K
+  stride: 1  # Sliding window stride (always 1)
+
+  # Data mode
+  input_mode: "PWVA"
+  output_mode: "PWVA"
+  use_delta_pos: true
+  use_delta_att: true
+
+  # Image configuration
+  image_size: [224, 224]
+  use_depth: false
+
+  # Padding and normalization (NEW)
+  enable_tail_padding: true
+  normalize_actions: true
+  frequency: 20                  # 指定采样频率 (20 或 10)
+  norm_method: percentile        # 开启 1%/99% 归一化 (映射到 [-1, 1])
+  compute_global_stats: true
+
+  # Data limits
+  max_samples: null  # null = use all data
+  train_ratio: 0.95
+
+# Training configuration
+trainer:
+  # Training schedule
+  epochs: 10
+  max_train_steps: 10000
+  num_warmup_steps: 2000
+
+  # Checkpointing
+  save_interval: 2000
+  eval_interval: 2000
+  logging_frequency: 10
+  save_total_limit: 5
+  save_best_only: false
+
+  # LoRA configuration
+  save_lora_only: true
+  save_merged_model: false
+
+  # Learning rate
+  learning_rate:
+    base: 1.5e-04
+    qwen_vl_interface: 1e-05
+    action_model: 1.5e-04
+
+  # Scheduler
+  lr_scheduler_type: cosine_with_min_lr
+  scheduler_specific_kwargs:
+    min_lr: 1e-06
+
+  # Regularization
+  gradient_clipping: 0.6
+  gradient_accumulation_steps: 2
+  max_grad_norm: 1.0
+  weight_decay: 0.01
+
+  # Optimizer
+  optimizer:
+    name: AdamW
+    betas: [0.9, 0.95]
+    eps: 1e-08
+    weight_decay: 1e-04
+
+  # Mixed precision
+  enable_gradient_checkpointing: true
+  enable_mixed_precision_training: true
+  save_optimizer_state: false
+  # Checkpointing
+  pretrained_checkpoint: null
+  is_resume: false
+  resume_from_checkpoint: null
+
+# Loss configuration
+loss_config:
+  output_mode: "PWVA"
+  dt: 0.1
+
+  # Masked loss (NEW)
+  use_masked_loss: true  # Automatically applied by adapter
+
+  # Loss components
+  enable_base: true
+  enable_rmse: false
+  enable_endpoint: true
+  enable_smoothness: true
+  enable_jerk: false
+  enable_physics: true
+  enable_directional: true
+
+  # Loss weights
+  lambda_base: 1.0
+  lambda_rmse: 0.0
+  lambda_endpoint: 0.5
+  lambda_smoothness: 0.2
+  lambda_jerk: 0.0
+  lambda_physics: 0.3
+  lambda_directional: 0.1
+
+  # Base loss configuration
+  base_loss_type: "huber"
+  huber_delta: 1.0
+
+  # Component weights
+  w_pos: 1.0
+  w_vel: 1.0
+  w_acc: 1.0
+  w_yaw: 1.0
+
+# Metrics configuration
+metrics_config:
+  primary_metric: "ndtw"
+  primary_metric_mode: "min"
+
+  compute_dtw: true
+  compute_ndtw: true
+  compute_ate: true
+  compute_fde: true
+
+  ndtw_threshold: 1.0
+
+# LoRA configuration
+lora:
+  enabled: true
+  r: 8
+  lora_alpha: 16
+  lora_dropout: 0.05
+  target_modules:
+    - "q_proj"
+    - "k_proj"
+    - "v_proj"
+    - "o_proj"
+    - "gate_proj"
+    - "up_proj"
+    - "down_proj"
+  bias: "none"
+  task_type: "CAUSAL_LM"
+
+# Inference configuration (for evaluation)
+inference:
+  # Temporal integration configuration
+  enable_temporal_integration: true
+  weight_mode: "linear_decay"  # Options: uniform, linear_decay, exponential_decay
+  decay_rate: 0.3  # For exponential_decay mode
+
+  # Evaluation settings
+  eval_batch_size: 1  # Stateful inference requires batch_size=1
+  eval_max_steps: 100
+  eval_trajectories: 50
+
+# Logging configuration
+logging:
+  wandb_entity: "uav-vla-lab"
+  wandb_project: "uav-trajectory-prediction-v2"
+  wandb_tags:
+    - "qwen3-2b"
+    - "groot"
+    - "pwva"
+    - "history-k4"
+    - "horizon-h16"
+    - "temporal-integration"
+
+  log_images: true
+  log_trajectories: true
+  log_frequency: 10
+
+# Hydra configuration
+hydra:
+  mode: RUN
+  run:
+    dir: ${experiment.output_dir}
+  job:
+    chdir: false
+
+# Seed for reproducibility
+seed: 42
+is_debug: false

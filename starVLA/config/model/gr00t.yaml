@@ -10,12 +10,38 @@ qwenvl:
 
 action_model:
   action_model_type: FlowMatching
-  hidden_dim: 2048
-  action_query_num: 64
+  hidden_dim: 512
+  action_query_num: 32
   use_pro_version: true
   use_proprio: true
   phase: Training
-  
+
+  # Action window configuration
+  future_action_window_size: 4
+  past_action_window_size: 0
+  action_horizon: 5
+  num_actions_chunk: 5
+
   # Flow-matching specific
   fm_num_steps: 10
   fm_sigma_min: 0.001
+  num_inference_timesteps: 8
+  repeated_diffusion_steps: 8
+
+  # Noise schedule
+  noise_beta_alpha: 1.5
+  noise_beta_beta: 1.0
+  noise_s: 0.999
+  num_timestep_buckets: 1000
+
+  # Model architecture
+  add_pos_embed: true
+  max_seq_len: 512
+  num_target_vision_tokens: 16
+
+  # DiT configuration
+  diffusion_model_cfg:
+    input_embedding_dim: 512
+    attention_head_dim: 32
+    num_attention_heads: 16
+    cross_attention_dim: 2048  # Will be overridden by VLM hidden_size

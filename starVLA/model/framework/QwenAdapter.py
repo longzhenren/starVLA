@@ -178,10 +178,10 @@ class Qwen_Adapter(baseframework):
                     vis_feat = torch.cat([vis_feat, padding], dim=0)  # [max_patch_len, D]
 
                 batch_vision_states.append(vis_feat)
-                
+
                 act_query_feat = item[i, -self.action_query_num:, :]  # [action_query_num, D]
                 batch_action_query_states.append(act_query_feat)
-            
+
             vision_hidden_states = torch.stack(batch_vision_states).unsqueeze(1)  # [B, 1, max_patch_len, D]
             action_query_hidden_states = torch.stack(batch_action_query_states).unsqueeze(1)  # [B, 1, action_query_num, D]
 

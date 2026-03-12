@@ -15,7 +15,7 @@ enable_directional: true
 lambda_base: 1.0          # Base regression loss
 lambda_rmse: 0.1          # RMSE loss
 lambda_endpoint: 0.5      # Final position accuracy
-lambda_smoothness: 0.1    # Trajectory smoothness
+lambda_smoothness: 0.2    # Trajectory smoothness
 lambda_jerk: 0.05         # Jerk minimization
 lambda_physics: 0.3       # Physics consistency (p = p + v*dt + 0.5*a*dt^2)
 lambda_directional: 0.2   # Directional intent (cosine similarity)

@@ -24,7 +24,12 @@ logger = get_logger(__name__)
 
 def normalize_dotlist_args(args):
     """
-    Convert ['--x.y', 'val'] and ['--flag'] → ['x.y=val', 'flag=true']
+    Convert CLI args to OmegaConf dotlist format.
+
+    Supports:
+      - Hydra-style:  ['key=value', 'a.b=123']       → ['key=value', 'a.b=123']
+      - Argparse-style: ['--x.y', 'val', '--flag']    → ['x.y=val', 'flag=true']
+      - Mixed:        ['--x.y=val', 'key=value']      → ['x.y=val', 'key=value']
     """
     normalized = []
     skip = False
@@ -43,6 +48,9 @@ def normalize_dotlist_args(args):
                 skip = True
             else:
                 normalized.append(f"{key}=true")
+        elif "=" in arg:
+            # Support Hydra-style dotlist: key=value without -- prefix
+            normalized.append(arg)
         else:
             pass  # skip orphaned values
     return normalized

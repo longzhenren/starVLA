@@ -1,0 +1,13 @@
+# 需要在实验配置中添加这个配置块
+
+depth_expert:
+  enabled: true
+  pretrained_encoder: /root/shared-nvme/zhangzhibo/vqvae-ckpt/best_model.pth
+  rgb_dim: 2048          # VLM输出维度（Qwen2.5-3B: 2048, Qwen3-4B: 2048, Qwen3-2B: 1536）
+  depth_dim: 512         # VQ-VAE隐藏维度
+  num_depth_tokens: 16   # depth token数量
+  num_codebook_entries: 512  # codebook大小
+  num_layers: 3          # Depth-Expert层数
+  num_heads: 8           # 注意力头数
+  dropout: 0.1
+  use_time_conditioning: false  # 是否使用时间条件

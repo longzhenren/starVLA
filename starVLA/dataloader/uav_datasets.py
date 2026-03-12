@@ -1,4 +1,4 @@
-# Copyright 2026 UAV-VLA Embodied AI Laboratory
+# Copyright 2026 UAV-VLA Amur@BUAA-ColaLAB
 # UAV Dataset Loader Entry Point
 
 """

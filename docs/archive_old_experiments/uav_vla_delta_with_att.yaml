@@ -1,0 +1,56 @@
+# UAV-VLA Delta with Attitude Configuration
+# Experiment: PVA+W with delta (pos/att use delta, vel/acc use real values)
+
+model:
+  name: qwen3-gr00t
+  action_dim: 12  # PVA+W: pos_delta(3) + vel(3) + acc(3) + att_delta(3)
+  action_horizon: 10
+
+datasets:
+  vla_data:
+    dataset_py: hf_uav_datasets
+    data_dir: /media/user/APP/parquet_files/
+    split: train
+    streaming: true
+    per_device_batch_size: 1
+    num_workers: 4
+
+    horizon: 10
+    max_train_samples: 10000
+    max_val_samples: 100
+
+    # Delta configuration - Position and attitude delta
+    use_delta_pos: true
+    use_delta_att: true
+    include_att: true
+
+trainer:
+  max_train_steps: 3000
+  num_warmup_steps: 200
+  save_interval: 3000
+  eval_interval: 10000
+
+  learning_rate:
+    base: 5e-05
+    qwen_vl_interface: 5e-06
+    action_model: 5e-05
+
+  repeated_diffusion_steps: 8
+  gradient_accumulation_steps: 1
+
+loss:
+  lambda_base: 1.0
+  lambda_endpoint: 0.5
+  lambda_smoothness: 0.20
+  lambda_physics: 0.3
+  lambda_directional: 0.1
+
+  enable_base: true
+  enable_endpoint: true
+  enable_smoothness: true
+  enable_physics: true
+  enable_directional: true
+  enable_rmse: false
+  enable_jerk: false
+
+trackers: [jsonl]

@@ -1,0 +1,70 @@
+# Mode B 评估问题分析
+
+## 问题1：成功率计算过于严格
+
+当前阈值：0.5米
+实际距离：5-15米
+结果：成功率0%
+
+建议：改为2.0米阈值
+
+位置：mode_b_closed_loop_eval.py:648
+```python
+if distance < 0.5:  # 太严格！
+    success = True
+```
+
+## 问题2：时间步不对齐（关键问题）
+
+训练数据：18Hz (0.055s间隔)
+控制频率：5Hz (0.2s间隔)
+时间尺度差异：3.6倍
+
+影响：模型输出的delta位移量级不匹配
+
+位置：mode_b_closed_loop_eval.py:635
+```python
+time.sleep(control_dt)  # control_dt = 0.2s
+```
+
+修复方案：
+1. 调整控制频率为18Hz
+2. 缩放模型输出：delta * (0.2/0.055)
+3. 使用模型horizon的第4步（0.055*4≈0.2s）
+
+## 问题3：只使用模型第一步输出
+
+当前实现：
+```python
+next_action = pred_action[0]  # 只用第一步
+```
+
+问题：模型可能输出10步horizon，但只用了第一步
+
+建议：使用MPC风格或开环执行多步
+
+## 问题4：坐标系可能不一致
+
+训练：局部坐标系（第一帧为原点）
+评估：可能使用不同的坐标系
+
+观察：所有模型倾向于向负X方向移动
+
+建议：检查坐标系转换逻辑
+
+## 验证方法
+
+使用调试脚本：
+```bash
+python scripts/debug_mode_b_evaluation.py \
+    --checkpoint outputs/phase5_pva_oft_4k/.../best_model \
+    --instruction "Fly forward 5 meters" \
+    --target-x 5.0 --target-y 0.0 --target-z 1.0 \
+    --max-steps 50 \
+    --log-file debug.log
+```
+
+检查：
+1. 模型推理时间 < 控制周期
+2. 预测方向与目标方向一致性
+3. 轨迹长度与目标距离匹配

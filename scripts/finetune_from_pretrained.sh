@@ -1,7 +1,7 @@
 #!/bin/bash
 # ============================================================================
 # UAV-VLA Fine-tuning from Pretrained Checkpoints
-# Copyright 2026 UAV-VLA Embodied AI Laboratory
+# Copyright 2026 UAV-VLA Amur@BUAA-ColaLAB
 # ============================================================================
 #
 # Supported pretrained models:

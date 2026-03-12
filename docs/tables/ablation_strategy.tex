@@ -1,0 +1,14 @@
+\begin{table}[htbp]
+\centering
+\caption{Loss Function Ablation Study}
+\label{tab:ablation_loss}
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Configuration} & \textbf{NDTW}$\uparrow$ & \textbf{$\Delta$NDTW} & \textbf{ATE}$\downarrow$ & \textbf{FDE}$\downarrow$ \\
+\midrule
+D2\_freeze\_vlm & 0.7414 & \textcolor{red}{-0.0258} & 1.812 & 1.896 \\
+\bottomrule
+\end{tabular}
+\vspace{2mm}
+\footnotesize{$\Delta$NDTW relative to full model (B0). \textcolor{red}{Red} = performance drop, \textcolor{green}{Green} = improvement.}
+\end{table}

@@ -1,0 +1,165 @@
+# UAV-VLA Delta + Depth Full-Data LoRA Fine-Tuning Configuration
+# Copyright 2026 UAV-VLA Amur@BUAA-ColaLAB
+# Experiment: Delta mode + Depth information + Full-scale training
+
+run_id: uav_vla_delta_depth_fulldata
+run_root_dir: outputs/uav_vla_delta_depth
+seed: 42
+trackers: [jsonl, wandb]
+wandb_entity: null
+wandb_project: uav-vla-trajectory
+is_debug: false
+
+# Model Framework - with depth support
+framework:
+  name: QwenGR00T
+  qwenvl:
+    base_vlm: Qwen/Qwen2.5-VL-3B-Instruct
+    attn_implementation: flash_attention_2
+    vl_hidden_dim: 2048
+    use_depth: true  # Enable depth image processing
+  action_model:
+    action_model_type: FlowMatching
+    hidden_dim: 1024
+    add_pos_embed: true
+    max_seq_len: 512
+    action_dim: 9  # PVA: position(3) + velocity(3) + acceleration(3)
+    state_dim: 9   # PVA: same as action
+    action_query_num: 32
+    use_pro_version: true
+    use_proprio: true
+    phase: Training
+    num_actions_chunk: 5
+    action_horizon: 5
+    future_action_window_size: 4
+    past_action_window_size: 0
+    repeated_diffusion_steps: 8
+    noise_beta_alpha: 1.5
+    noise_beta_beta: 1.0
+    noise_s: 0.999
+    num_timestep_buckets: 1000
+    num_inference_timesteps: 8
+    num_target_vision_tokens: 16
+    diffusion_model_cfg:
+      input_embedding_dim: 512
+      attention_head_dim: 32
+      num_attention_heads: 16
+
+# Dataset Configuration - Local Parquet with Delta mode
+datasets:
+  vla_data:
+    dataset_py: hf_uav_datasets
+    data_dir: /media/user/APP/parquet_files/
+    dataset_name: AmurBear/uav-flow3
+    hf_token: null
+    split: train
+    streaming: true
+    per_device_batch_size: 1
+    num_workers: 0  # Reduce to 0 to avoid I/O errors with large files
+
+    # Data config - full data
+    horizon: 5
+    max_train_samples: null  # Use all data
+    max_val_samples: 500
+    image_size: [224, 224]
+
+    # Delta mode configuration
+    use_delta_pos: true  # Enable position delta mode
+    use_delta_att: false  # Disable attitude delta (keep absolute)
+    include_att: false  # Don't include attitude in state/action
+
+    # Depth configuration
+    use_depth: true  # Enable depth image loading
+    depth_normalization: minmax  # Normalize depth to [0, 1]
+
+# Training Mode
+training_mode: lora
+
+lora:
+  use_lora: true
+  lora_r: 8
+  lora_alpha: 16
+  lora_dropout: 0.05
+  target_modules:
+    - q_proj
+    - k_proj
+    - v_proj
+    - o_proj
+    - gate_proj
+    - up_proj
+    - down_proj
+  modules_to_save:
+    - action_model
+    - projector
+  bias: none
+  gradient_checkpointing: true
+
+# Trainer Configuration - scaled for full data
+trainer:
+  epochs: 1
+  max_train_steps: 4000  # Quick test for loss optimization
+  num_warmup_steps: 1000
+  save_interval: 2000
+  eval_interval: 4000  # Evaluate every 4000 steps as requested
+  logging_frequency: 10
+  repeated_diffusion_steps: 8
+
+  learning_rate:
+    base: 1e-04
+    qwen_vl_interface: 1e-05
+    action_model: 1e-04
+
+  lr_scheduler_type: cosine_with_min_lr
+  scheduler_specific_kwargs:
+    min_lr: 1e-06
+
+  gradient_clipping: 1.0
+  gradient_accumulation_steps: 8  # Effective batch size = 8
+  max_grad_norm: 1.0
+  weight_decay: 0.01
+
+  optimizer:
+    name: AdamW
+    betas: [0.9, 0.95]
+    eps: 1e-08
+    weight_decay: 1e-04
+
+  enable_gradient_checkpointing: true
+  enable_mixed_precision_training: true
+  save_optimizer_state: false
+# Loss Configuration - optimized weights from previous search
+loss:
+  output_mode: PVA
+  dt: 0.1
+  use_delta: true  # Loss computation aware of delta mode
+  enable_base: true
+  enable_endpoint: true
+  enable_smoothness: true
+  enable_physics: true
+  lambda_base: 1.0
+  lambda_endpoint: 1.0  # 测试增加endpoint loss权重
+  lambda_smoothness: 0.2
+  lambda_physics: 0.3
+  base_loss_type: huber
+  w_pos: 1.0
+  w_vel: 0.5
+  w_acc: 0.3
+
+# Metrics
+metrics:
+  primary_metric: ndtw_mean
+  primary_metric_mode: max
+  compute_dtw: true
+  compute_ndtw: true
+  compute_ate: true
+  compute_fde: true
+
+# Evaluation Configuration - Mode A
+evaluation:
+  mode: mode_a  # Use Mode A (camera direct) for evaluation
+  eval_episodes: 10  # Number of episodes to evaluate
+  eval_env_config:
+    usd_path: /home/user/export/Demo_Environment1.usda
+    headless: true
+    camera_resolution: [1280, 720]
+  http_gateway_url: http://127.0.0.1:8081

@@ -1,0 +1,14 @@
+% Main Results Table
+\begin{table}[t]
+\centering
+\caption{\textbf{Main Results.} Comparison of GR00T (Flow-Matching) and OFT (MLP) on UAV trajectory prediction.}
+\label{tab:main_results}
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Model} & \textbf{NDTW} $\uparrow$ & \textbf{ATE (m)} $\downarrow$ & \textbf{FDE (m)} $\downarrow$ & \textbf{Params} & \textbf{Latency (ms)} \\
+\midrule
+GR00T (Ours) & 0.7628 $\pm$ 0.148 & 2.02 & 2.13 & 7.8B & ~100 \\
+OFT (MLP) & 0.7014 $\pm$ 0.128 & 2.89 & 3.12 & 7.8B & ~10 \\
+\bottomrule
+\end{tabular}
+\end{table}

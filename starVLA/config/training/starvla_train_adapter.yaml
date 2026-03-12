@@ -29,15 +29,15 @@ datasets:
     dataset_py: lerobot_datasets
     data_root_dir: path/to/train_data
     data_mix: train_data
-    per_device_batch_size: 16
+    per_device_batch_size: 8
     num_workers: 16
     action_type: delta_qpos
 
 
 trainer:
-  epochs: 100
+  epochs: 10
   max_train_steps: 100000
-  num_warmup_steps: 5000
+  num_warmup_steps: 15000
   save_interval: 5000
   # save_interval: 5
   eval_interval: 100
@@ -71,3 +71,4 @@ trainer:
   resume_step: null
   enable_gradient_checkpointing: true
   enable_mixed_precision_training: true
+  save_optimizer_state: false

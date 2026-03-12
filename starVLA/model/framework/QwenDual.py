@@ -183,7 +183,7 @@ class Qwen_Dual(baseframework):
             # last_hidden_state: [B, seq_len, H]
             connect_layer_index = self.config.framework.action_model.get("connect_layer_index", -1)
             last_hidden = qwenvl_outputs.hidden_states[connect_layer_index]   # [B, L, H]
-            
+
             # Step 2: DINO Forward
             if wrist_views == None:
                 wrist_views = batch_images
@@ -198,7 +198,7 @@ class Qwen_Dual(baseframework):
                     [last_hidden, dino_encoded_features], dim=1
                 )
         state = torch.from_numpy(np.array(state)).to(last_hidden.device, dtype=last_hidden.dtype) if state is not None else None
-        
+
         return last_hidden, state
 if __name__ == "__main__":
     from omegaconf import OmegaConf

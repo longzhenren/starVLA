@@ -1,0 +1,222 @@
+# ═══════════════════════════════════════════════════════════════
+# 统一训练配置 (Unified Training Configuration)
+# ═══════════════════════════════════════════════════════════════
+#
+# 用法:
+#   python -m starVLA.training.train_uav_vla \
+#       --config_yaml starVLA/config/training/unified.yaml \
+#       experiment.vlm=qwen3-4b \
+#       experiment.action_head=groot \
+#       experiment.use_depth=true \
+#       experiment.action_mode=pwva
+#
+# 只需修改 experiment 段即可切换全部 24 个实验
+# ═══════════════════════════════════════════════════════════════
+
+# ─── 实验维度（改这里即可） ──────────────────────────────────
+experiment:
+  vlm: qwen25-3b            # qwen3-2b | qwen3-4b | qwen25-3b
+  action_head: groot         # groot | oft
+  use_depth: false           # true | false
+  action_mode: pwva          # pw | pwva
+  # version: v2.0  # 仅用于标记, 代码中未读取
+
+# ─── 运行标识（auto = 自动按维度生成） ─────────────────────
+run_id: auto
+run_root_dir: outputs
+seed: 42
+
+# ─── 日志追踪 ───────────────────────────────────────────────
+trackers: [jsonl, wandb]
+wandb_entity: null
+wandb_project: uav-vla-trajectory
+is_debug: false
+
+# ═══════════════════════════════════════════════════════════════
+# 模型框架 (由 experiment.vlm + experiment.action_head 自动填充)
+# ═══════════════════════════════════════════════════════════════
+framework:
+  name: null                       # ← 自动: QwenGR00T | QwenOFT
+  qwenvl:
+    base_vlm: null                 # ← 自动: Qwen/Qwen3-VL-2B-Instruct 等
+    attn_implementation: flash_attention_2
+    vl_hidden_dim: null            # ← 自动: 1536 | 2048
+    use_depth: null                # ← 自动
+  action_model: {}                 # ← 自动: 整段由 preset 填充
+
+# ═══════════════════════════════════════════════════════════════
+# 数据集
+# ═══════════════════════════════════════════════════════════════
+datasets:
+  vla_data:
+    dataset_py: hf_uav_datasets
+    dataset_name: AmurBear/uav-flow3
+    data_dir: null                 # 本地 parquet 目录 (null = 在线下载)
+    hf_token: null                 # 使用 HF_TOKEN 环境变量
+    split: train
+    streaming: false               # 大数据集建议 false + 本地 parquet
+    per_device_batch_size: 8     # ← 自动按 VLM 设置
+    num_workers: 2
+    prefetch_factor: 64
+    shuffle_trajectories: true
+
+    # 采样与窗口
+    horizon: 16                    # 预测步长 H
+    history_window: 4              # 历史帧数 K
+    stride: 1
+    max_train_samples: null        # null = 使用全部数据
+    max_val_samples: 500
+    image_size: [224, 224]
+
+    # 数据增强
+    input_mode: null               # ← 自动: PW | PWVA
+    output_mode: null              # ← 自动
+    include_yaw: false
+
+    # Delta & 归一化
+    use_delta_pos: true
+    use_delta_att: true
+    enable_tail_padding: true
+    normalize_actions: true
+    frequency: 10                  # 采样频率 Hz
+    norm_method: percentile        # percentile = 1%/99% → [-1, 1]
+    compute_global_stats: true
+
+    # Depth
+    use_depth: null                # ← 自动
+
+    data_root_dir: null            # V1 兼容, V2 使用 data_dir
+
+# ═══════════════════════════════════════════════════════════════
+# LoRA
+# ═══════════════════════════════════════════════════════════════
+training_mode: lora
+lora:
+  use_lora: true
+  lora_r: 64
+  lora_alpha: 128
+  lora_dropout: 0.05
+  target_modules:
+    - q_proj
+    - k_proj
+    - v_proj
+    - o_proj
+    - gate_proj
+    - up_proj
+    - down_proj
+  modules_to_save:
+    - action_model
+    - projector
+  bias: none
+  gradient_checkpointing: true
+
+# ═══════════════════════════════════════════════════════════════
+# 训练器
+# ═══════════════════════════════════════════════════════════════
+trainer:
+  epochs: 1
+  max_train_steps: 1000000         # 大值 → 由 epoch 控制
+  num_warmup_steps: 1500
+  save_interval: 2000
+  eval_interval: 2000
+  logging_frequency: 10
+  repeated_diffusion_steps: 8
+
+  learning_rate:
+    base: 1.5e-4
+    qwen_vl_interface: 1e-5
+    action_model: 1.5e-4
+
+  lr_scheduler_type: cosine_with_min_lr
+  scheduler_specific_kwargs:
+    min_lr: 1e-6
+
+  gradient_clipping: 1.0
+  gradient_accumulation_steps: 1
+
+  optimizer:
+    betas: [0.9, 0.95]
+    eps: 1e-8
+    weight_decay: 1e-4
+
+  enable_gradient_checkpointing: true
+  save_optimizer_state: false
+
+# ═══════════════════════════════════════════════════════════════
+# 损失
+# ═══════════════════════════════════════════════════════════════
+loss:
+  output_mode: null                # ← 自动
+  dt: 0.1
+  enable_base: true
+  enable_endpoint: true
+  enable_smoothness: true
+  enable_physics: true
+  enable_directional: true
+  lambda_base: 1.0
+  lambda_endpoint: 0.5
+  lambda_smoothness: 0.2
+  lambda_physics: 0.3
+  lambda_directional: 0.2
+  lambda_auxiliary: 0.5            # OFT 辅助损失权重 (GR00T 不使用)
+  normalize_total_by_lambda_sum: true      # 对 Σ(λ_i * loss_i) 按 Σλ_i 归一化
+  normalize_main_aux_by_weight_sum: true   # 对 main/aux 合并按 (1+lambda_aux) 归一化
+  normalize_dual_head_by_weight_sum: true  # dual-head 按 (w_pw + w_va) 归一化
+  base_loss_type: huber
+  dual_head_pw_weight: 4.0         # PW 头权重 (position + attitude)
+  dual_head_va_weight: 1.0         # VA 头权重 (velocity + acceleration)
+  # PWVA 12D 分量权重: [Δpos(0:3), Δatt(3:6), vel(6:9), acc(9:12)]
+  w_pos: 1.0                      # 位置 delta 权重
+  w_att: 0.5                      # 姿态 delta 权重
+  w_vel: 0.5                      # 速度权重
+  w_acc: 0.3                      # 加速度权重
+
+# ═══════════════════════════════════════════════════════════════
+# 评估指标 (DTW/NDTW/ATE/FDE 始终全部计算)
+# ═══════════════════════════════════════════════════════════════
+metrics:
+  primary_metric: ndtw_mean
+  primary_metric_mode: max
+
+# ═══════════════════════════════════════════════════════════════
+# 模型 / 状态 / 推理 (由加载器自动同步)
+# ═══════════════════════════════════════════════════════════════
+model:
+  history_window: 4
+
+state_manager:
+  input_mode: null                 # ← 自动
+
+data:
+  dataset_type: hf_uav_v2
+  horizon: 16
+  history_window: 4
+  stride: 1
+  use_delta_pos: true
+  use_delta_att: true
+  enable_tail_padding: true
+  normalize_actions: true
+  frequency: 10
+  norm_method: percentile
+  compute_global_stats: true
+  data_root_dir: null
+
+inference:
+  enable_temporal_integration: true
+  weight_mode: linear_decay
+  decay_rate: 0.3
+
+# ═══════════════════════════════════════════════════════════════
+# Depth Expert (仅 use_depth=true 时生效)
+# ═══════════════════════════════════════════════════════════════
+depth_expert:
+  enabled: false                   # ← 自动
+  pretrained_encoder: null         # VQ-VAE 权重路径
+  depth_dim: 512
+  num_depth_tokens: 16
+  num_codebook_entries: 512
+  num_layers: 3
+  num_heads: 8
+  dropout: 0.1
+  use_time_conditioning: false
+  rgb_dim: 2048

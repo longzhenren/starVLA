@@ -2,8 +2,15 @@
 
 
 def get_vlm_model(config):
-
-    vlm_name = config.framework.qwenvl.base_vlm
+    # Support both old and new config formats
+    if hasattr(config, 'vlm') and hasattr(config.vlm, 'model_name'):
+        # New format: vlm.model_name
+        vlm_name = config.vlm.model_name
+    elif hasattr(config.framework, 'qwenvl') and hasattr(config.framework.qwenvl, 'base_vlm'):
+        # Old format: framework.qwenvl.base_vlm
+        vlm_name = config.framework.qwenvl.base_vlm
+    else:
+        raise ValueError("Config must have either vlm.model_name or framework.qwenvl.base_vlm")
 
     if "Qwen2.5-VL" in vlm_name or "nora" in vlm_name.lower(): # temp for some ckpt
         from .QWen2_5 import _QWen_VL_Interface 

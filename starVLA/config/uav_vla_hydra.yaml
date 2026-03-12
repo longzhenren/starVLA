@@ -1,5 +1,5 @@
 # UAV-VLA Hydra Configuration
-# Copyright 2026 UAV-VLA Embodied AI Laboratory
+# Copyright 2026 UAV-VLA Amur@BUAA-ColaLAB
 #
 # Usage:
 #   python -m starVLA.training.train_uav_vla_hydra
@@ -21,8 +21,8 @@ defaults:
 # Run Configuration - Auto-generated descriptive run_id
 # Format: {model}_{data_mode}_{lora_mode}_{loss}_{timestamp}
 # ============================================================================
-# LoRA mode string for run_id
-lora_mode_str: ${oc.decode:${oc.select:lora.use_lora,lora,sft}}
+# LoRA mode string for run_id (set in lora config files)
+lora_mode_str: ${lora.mode_str}
 run_id: ${model.name}_${data.input_mode}_${lora_mode_str}_${loss_type}_${now:%Y%m%d_%H%M%S}
 run_root_dir: outputs/uav_vla
 seed: 42
@@ -60,6 +60,29 @@ framework:
     phase: ${model.action_model.phase}
     num_actions_chunk: ${data.horizon}
 
+    # Action window configuration
+    future_action_window_size: ${model.action_model.future_action_window_size}
+    past_action_window_size: ${model.action_model.past_action_window_size}
+    action_horizon: ${model.action_model.action_horizon}
+
+    # Flow-matching specific
+    num_inference_timesteps: ${model.action_model.num_inference_timesteps}
+    repeated_diffusion_steps: ${model.action_model.repeated_diffusion_steps}
+
+    # Noise schedule
+    noise_beta_alpha: ${model.action_model.noise_beta_alpha}
+    noise_beta_beta: ${model.action_model.noise_beta_beta}
+    noise_s: ${model.action_model.noise_s}
+    num_timestep_buckets: ${model.action_model.num_timestep_buckets}
+
+    # Model architecture
+    add_pos_embed: ${model.action_model.add_pos_embed}
+    max_seq_len: ${model.action_model.max_seq_len}
+    num_target_vision_tokens: ${model.action_model.num_target_vision_tokens}
+
+    # DiT configuration
+    diffusion_model_cfg: ${model.action_model.diffusion_model_cfg}
+
 # ============================================================================
 # Dataset Configuration (merged from data config)
 # ============================================================================
@@ -69,6 +92,7 @@ datasets:
     data_root_dir: ${data.data_root_dir}
     per_device_batch_size: ${data.per_device_batch_size}
     num_workers: ${data.num_workers}
+    streaming: ${data.streaming}  # Enable streaming mode for HF parquet datasets
     input_mode: ${data.input_mode}
     output_mode: ${data.output_mode}
     instr_type: ${data.instr_type}
@@ -87,7 +111,7 @@ datasets:
 # ============================================================================
 trainer:
   # Training schedule
-  epochs: 100
+  epochs: 10
   max_train_steps: 50000
   num_warmup_steps: 2000
 
@@ -137,7 +161,7 @@ trainer:
   resume_from_checkpoint: null  # Path to resume checkpoint
   enable_gradient_checkpointing: true
   enable_mixed_precision_training: true
-
+  save_optimizer_state: false
 # ============================================================================
 # Loss Configuration (merged from loss config)
 # ============================================================================

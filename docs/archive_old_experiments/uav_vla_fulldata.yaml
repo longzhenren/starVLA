@@ -1,0 +1,144 @@
+# UAV-VLA Full-Data LoRA Fine-Tuning Configuration
+# Copyright 2026 UAV-VLA Amur@BUAA-ColaLAB
+# Experiment: Full-scale training with local parquet data (330GB, 32 shards)
+
+run_id: uav_vla_fulldata_lora
+run_root_dir: outputs/uav_vla_fulldata
+seed: 42
+trackers: [jsonl, wandb]
+wandb_entity: null
+wandb_project: uav-vla-trajectory
+is_debug: false
+
+# Model Framework
+framework:
+  name: QwenGR00T
+  qwenvl:
+    base_vlm: Qwen/Qwen2.5-VL-3B-Instruct
+    attn_implementation: flash_attention_2
+    vl_hidden_dim: 2048
+  action_model:
+    action_model_type: FlowMatching
+    hidden_dim: 1024
+    add_pos_embed: true
+    max_seq_len: 512
+    action_dim: 9
+    state_dim: 9
+    action_query_num: 32
+    use_pro_version: true
+    use_proprio: true
+    phase: Training
+    num_actions_chunk: 5
+    action_horizon: 5
+    future_action_window_size: 4
+    past_action_window_size: 0
+    repeated_diffusion_steps: 8
+    noise_beta_alpha: 1.5
+    noise_beta_beta: 1.0
+    noise_s: 0.999
+    num_timestep_buckets: 1000
+    num_inference_timesteps: 8
+    num_target_vision_tokens: 16
+    diffusion_model_cfg:
+      input_embedding_dim: 512
+      attention_head_dim: 32
+      num_attention_heads: 16
+
+# Dataset Configuration - Local Parquet
+datasets:
+  vla_data:
+    dataset_py: hf_uav_datasets
+    data_dir: /media/user/APP/parquet_files/
+    dataset_name: AmurBear/uav-flow3
+    hf_token: null
+    split: train
+    streaming: true
+    per_device_batch_size: 1
+    num_workers: 4
+
+    # Data config - subset for loss search (faster experiments)
+    horizon: 5
+    max_train_samples: 10000
+    max_val_samples: 100
+    image_size: [224, 224]
+
+# Training Mode
+training_mode: lora
+
+lora:
+  use_lora: true
+  lora_r: 8
+  lora_alpha: 16
+  lora_dropout: 0.05
+  target_modules:
+    - q_proj
+    - k_proj
+    - v_proj
+    - o_proj
+    - gate_proj
+    - up_proj
+    - down_proj
+  modules_to_save:
+    - action_model
+    - projector
+  bias: none
+  gradient_checkpointing: true
+
+# Trainer Configuration - scaled for full data
+trainer:
+  epochs: 1
+  max_train_steps: 10000
+  num_warmup_steps: 1500
+  save_interval: 1000
+  eval_interval: 500
+  logging_frequency: 10
+  repeated_diffusion_steps: 8
+
+  learning_rate:
+    base: 1e-04
+    qwen_vl_interface: 1e-05
+    action_model: 1e-04
+
+  lr_scheduler_type: cosine_with_min_lr
+  scheduler_specific_kwargs:
+    min_lr: 1e-06
+
+  gradient_clipping: 1.0
+  gradient_accumulation_steps: 1
+  max_grad_norm: 1.0
+  weight_decay: 0.01
+
+  optimizer:
+    name: AdamW
+    betas: [0.9, 0.95]
+    eps: 1e-08
+    weight_decay: 1e-04
+
+  enable_gradient_checkpointing: true
+  enable_mixed_precision_training: true
+  save_optimizer_state: false
+# Loss Configuration
+loss:
+  output_mode: PVA
+  dt: 0.1
+  enable_base: true
+  enable_endpoint: true
+  enable_smoothness: true
+  enable_physics: true
+  lambda_base: 1.0
+  lambda_endpoint: 0.5
+  lambda_smoothness: 0.2
+  lambda_physics: 0.3
+  base_loss_type: huber
+  w_pos: 1.0
+  w_vel: 0.5
+  w_acc: 0.3
+
+# Metrics
+metrics:
+  primary_metric: ndtw_mean
+  primary_metric_mode: max
+  compute_dtw: true
+  compute_ndtw: true
+  compute_ate: true
+  compute_fde: true

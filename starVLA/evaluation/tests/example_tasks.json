@@ -1,0 +1,37 @@
+"""
+示例任务配置
+Example Task Configurations for Closed-Loop Evaluation
+"""
+
+[
+  {
+    "task_id": "task_001",
+    "initial_position": [0, 0, 1],
+    "target_position": [5, 0, 1],
+    "instruction": "Fly forward 5 meters"
+  },
+  {
+    "task_id": "task_002",
+    "initial_position": [0, 0, 1],
+    "target_position": [0, 5, 1],
+    "instruction": "Fly left 5 meters"
+  },
+  {
+    "task_id": "task_003",
+    "initial_position": [0, 0, 1],
+    "target_position": [0, 0, 3],
+    "instruction": "Fly up 2 meters"
+  },
+  {
+    "task_id": "task_004",
+    "initial_position": [0, 0, 2],
+    "target_position": [3, 3, 2],
+    "instruction": "Fly diagonally to the target"
+  },
+  {
+    "task_id": "task_005",
+    "initial_position": [0, 0, 1.5],
+    "target_position": [2, -2, 1.5],
+    "instruction": "Fly to the right and forward"
+  }
+]

@@ -1,0 +1,17 @@
+\begin{table}[htbp]
+\centering
+\caption{Loss Function Ablation Study}
+\label{tab:ablation_loss}
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Configuration} & \textbf{NDTW}$\uparrow$ & \textbf{$\Delta$NDTW} & \textbf{ATE}$\downarrow$ & \textbf{FDE}$\downarrow$ \\
+\midrule
+B1\_no\_endpoint & 0.7460 & \textcolor{red}{-0.0213} & 1.777 & 1.878 \\
+B2\_no\_smoothness & 0.7365 & \textcolor{red}{-0.0307} & 1.859 & 1.973 \\
+B3\_no\_physics & 0.7599 & -0.0073 & 1.665 & 1.776 \\
+B6\_base\_only & 0.7459 & \textcolor{red}{-0.0214} & 1.779 & 1.882 \\
+\bottomrule
+\end{tabular}
+\vspace{2mm}
+\footnotesize{$\Delta$NDTW relative to full model (B0). \textcolor{red}{Red} = performance drop, \textcolor{green}{Green} = improvement.}
+\end{table}

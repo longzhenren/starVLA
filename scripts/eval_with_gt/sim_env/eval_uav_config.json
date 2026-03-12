@@ -1,0 +1,19 @@
+{
+  "description": "Evaluation Environment: Single UAV for Mode B Evaluation",
+  "world_settings": {
+    "latitude": 47.397742,
+    "longitude": 8.545594,
+    "altitude": 488.0
+  },
+  "vehicles": [
+    {
+      "vehicle_id": 0,
+      "ros2_namespace": "uav0",
+      "initial_position": [0.0, 0.0, 0.5],
+      "initial_orientation_euler_deg": [0.0, 0.0, 0.0],
+      "px4_autolaunch": true,
+      "px4_dir": "/home/user/PX4-Autopilot",
+      "sim_speed_factor": 1.0
+    }
+  ]
+}

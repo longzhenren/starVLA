@@ -30,7 +30,7 @@ if pkg_path is not None:
         for _, module_name, _ in pkgutil.iter_modules(pkg_path):
             importlib.import_module(f"{__name__}.{module_name}")
     except Exception as e:
-        logger.log(f"Warning: Failed to auto-import framework submodules: {e}")
+        logger.warning(f"Failed to auto-import framework submodules: {e}")
         
 def build_framework(cfg):
     """
@@ -42,8 +42,21 @@ def build_framework(cfg):
         nn.Module: Instantiated framework model.
     """
 
-    if not hasattr(cfg.framework, "name"): 
-        cfg.framework.name = cfg.framework.framework_py  # Backward compatibility for legacy config yaml
+    # Check for framework.name using OmegaConf-compatible method
+    framework_name = None
+    if "name" in cfg.framework:
+        framework_name = cfg.framework.name
+    elif "framework_py" in cfg.framework:
+        framework_name = cfg.framework.framework_py
+    elif "framework_type" in cfg.framework:
+        framework_name = cfg.framework.framework_type
+
+    if framework_name is None:
+        raise ValueError("Config must have either framework.name, framework.framework_py, or framework.framework_type")
+
+    # Set framework.name for consistency
+    if "name" not in cfg.framework:
+        cfg.framework.name = framework_name
         
     if cfg.framework.name == "QwenOFT":
         from starVLA.model.framework.QwenOFT import Qwenvl_OFT
@@ -51,6 +64,12 @@ def build_framework(cfg):
     elif cfg.framework.name == "QwenFast":
         from starVLA.model.framework.QwenFast import Qwenvl_Fast
         return Qwenvl_Fast(cfg)
+    elif cfg.framework.name == "QwenGR00T":
+        from starVLA.model.framework.QwenGR00T import Qwen_GR00T
+        return Qwen_GR00T(cfg)
+    elif cfg.framework.name == "OpenVLA":
+        from starVLA.model.framework.OpenVLA import OpenVLA_Framework
+        return OpenVLA_Framework(cfg)
 
     # auto detect from registry
     framework_id = cfg.framework.name
